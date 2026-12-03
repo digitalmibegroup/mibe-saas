@@ -2770,7 +2770,7 @@ var PUNTOS_RATIO=800;       /* COP por cada punto ganado (compra $800 = 1 pto) *
 var PUNTOS_VALOR=16;        /* COP de descuento por punto canjeado (1 pto = $16) */
 var PUNTOS_MIN_COMPRA=50000;/* Compra minima para ganar puntos */
 var PUNTOS_MIN_CANJE=500;   /* Puntos minimos requeridos para hacer un canje */
-var PUNTOS_VENCIMIENTO=180; /* Dias de inactividad antes de que venzan los puntos */
+var PUNTOS_VENCIMIENTO=30;  /* Dias (720 horas exactas) de vigencia desde la ultima compra elegible. La base decide; aqui solo se muestra */
 function fmt(n){return '$'+Math.round(n).toLocaleString('es-CO');}
 
 /* ---- ESTADO GLOBAL ---- */
@@ -3159,7 +3159,7 @@ async function ejecutarImportGS(){
    Reglas: nunca se recarga solo; el boton "Actualizar" es la unica forma; se bloquea mientras hay una operacion en curso
    (completa, tambien entre peticiones); se advierte si hay datos sin guardar; otras pestanas no se recargan;
    no se avisa en la primera instalacion ni sin conexion. */
-var APP_BUILD='622b33bb2ffb';
+var APP_BUILD='4cfb12d5c6ed';
 (function(){
   if(!('serviceWorker' in navigator))return;
   var sw=navigator.serviceWorker;
@@ -3667,7 +3667,7 @@ async function loadDash(){
       fetch(SB+'/rest/v1/ventas?id_cliente=eq.'+CID+'&created_at=gte.'+hoyDesde+'&created_at=lte.'+hoyHasta+'&estado=neq.canje&select=id,total,cliente_nombre,metodo_pago,created_at&order=created_at.desc',H2),
       fetch(SB+'/rest/v1/ventas?id_cliente=eq.'+CID+'&created_at=gte.'+hace7+'T00:00:00-05:00&estado=neq.canje&select=total,created_at',H2),
       calcularResumenFinanciero(contMesDesde,contMesHasta),
-      fetch(SB+'/rest/v1/clientes_frecuentes?id_licencia=eq.'+CID+'&select=nombre,puntos&order=puntos.desc&limit=4',H2),
+      consultarPuntos(null,4),
       /* Solo para "Top productos del mes" — mismo rango que calcularResumenFinanciero,
          no es parte de la formula financiera, solo se necesitan los ids. */
       fetch(SB+'/rest/v1/ventas?id_cliente=eq.'+CID+'&created_at=gte.'+contMesDesde+'T00:00:00-05:00&created_at=lte.'+contMesHasta+'T23:59:59-05:00&estado=neq.canje&select=id',H2)
@@ -3675,7 +3675,7 @@ async function loadDash(){
     var ventasHoy=results[0].ok?await results[0].json():[];
     var ventas7d=results[1].ok?await results[1].json():[];
     var resumenMes=results[2]; /* {ingresos,cmv,utilidadBruta,gastos,utilidadNeta,numVentas,numGastos} — MISMA fuente que Contabilidad */
-    var topClis=results[3].ok?await results[3].json():[];
+    var topClis=(results[3]||[]).map(function(c){return{nombre:c.nombre,puntos:c.puntos_saldo};});
     var ventasMesIds=results[4].ok?await results[4].json():[];
 
     /* KPI CARDS */
@@ -4071,6 +4071,7 @@ async function loadClis(){
     var r=await fetch(SB+'/rest/v1/clientes_frecuentes?id_licencia=eq.'+CID+'&select=*&order=total_compras.desc&limit=100',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
     if(r.ok)clisDB=await r.json();
   }catch(e){}
+  await cargarSaldosPuntos();
 }
 
 function searchCli(){
@@ -4081,7 +4082,7 @@ function searchCli(){
   if(!m.length){drop.style.display='none';return;}
   drop.innerHTML=m.map(function(c){
     var enc=encodeURIComponent(JSON.stringify(c));
-    return '<div class="cdi" onclick="selCli(decodeURIComponent(\''+enc+'\'))"><div class="cdn">'+c.nombre+'</div><div style="display:flex;gap:8px;"><span class="cdp">'+(c.whatsapp||'')+'</span><span class="cdpts">'+(c.puntos||0).toLocaleString('es-CO')+' pts</span></div></div>';
+    return '<div class="cdi" onclick="selCli(decodeURIComponent(\''+enc+'\'))"><div class="cdn">'+c.nombre+'</div><div style="display:flex;gap:8px;"><span class="cdp">'+(c.whatsapp||'')+'</span><span class="cdpts">'+saldoPtsDe(c).toLocaleString('es-CO')+' pts</span></div></div>';
   }).join('');
   drop.style.display='block';
 }
@@ -4100,12 +4101,18 @@ function selCli(enc){
   if(chkMay)chkMay.checked=!!c.es_mayorista;
   if(bMay)bMay.style.display=c.es_mayorista?'inline-block':'none';
   var cp=document.getElementById('cliPts');
-  var saldoPts=c.puntos||0;
-  var puedeRedimir=saldoPts>=PUNTOS_MIN_CANJE;
-  cp.innerHTML=saldoPts.toLocaleString('es-CO')+' pts actuales'
-    +(puedeRedimir?' &nbsp;<strong style="color:var(--green);">&#10003; Puede canjear '+fmt(saldoPts*PUNTOS_VALOR)+'</strong>':'');
-  cp.style.color=puedeRedimir?'var(--green)':'var(--gold)';
+  var pintarPts=function(){
+    var saldoPts=saldoPtsDe(c);
+    var puedeRedimir=saldoPts>=PUNTOS_MIN_CANJE;
+    if(PUNTOS_SALDOS_ERROR)cp.innerHTML='No se pudo consultar el saldo de puntos';
+    else cp.innerHTML=saldoPts.toLocaleString('es-CO')+' pts vigentes'
+      +(puedeRedimir?' &nbsp;<strong style="color:var(--green);">&#10003; Puede canjear '+fmt(saldoPts*PUNTOS_VALOR)+'</strong>':'')
+      +(saldoPts>0?'<div style="font-size:10px;font-weight:500;">Vencen el '+venceTxtPts(PUNTOS_SALDOS[c.whatsapp].vence_at)+'</div>':'');
+    cp.style.color=puedeRedimir&&!PUNTOS_SALDOS_ERROR?'var(--green)':'var(--gold)';
+  };
   cp.style.display='block';
+  pintarPts();
+  if(c.whatsapp)cargarSaldosPuntos().then(function(){if(cliActivo===c)pintarPts();});
   updateTot();toast('Cliente: '+c.nombre);
 }
 
@@ -4273,7 +4280,7 @@ async function doVenta(){
   var pts=(!esCartera&&!huboDescuento&&!esMayorista&&total>=PUNTOS_MIN_COMPRA&&cw)?Math.floor(total/PUNTOS_RATIO):0;
   if(esMayorista)console.log('Cliente mayorista: no aplica acumulación de puntos');
   try{
-    var ventaBody={id_cliente:CID,cliente_nombre:cn,total:total,subtotal:subtotal,descuento:descFactura,metodo_pago:pago,estado:esCartera?'credito':'completada',puntos_ganados:pts,domicilio:domicilio,direccion_entrega:cdir,detalle_entrega:cdet};
+    var ventaBody={id_cliente:CID,cliente_nombre:cn,cliente_whatsapp:cw,es_mayorista:!!esMayorista,total:total,subtotal:subtotal,descuento:descFactura,metodo_pago:pago,estado:esCartera?'credito':'completada',puntos_ganados:pts,domicilio:domicilio,direccion_entrega:cdir,detalle_entrega:cdet};
     var notasParts=[];
     if(pago==='transferencia'&&pagoOrigen)notasParts.push('Origen: '+pagoOrigen);
     if(bolsaActiva&&bolsa>0)notasParts.push('Bolsa: '+fmt(bolsa));
@@ -4324,7 +4331,7 @@ async function doVenta(){
        requeriria pasar por eliminarVenta() y sus propias validaciones, fuera de
        alcance de este hito) — queda como un caso detectable que requiere revision
        manual, mismo criterio que "recibiendo"/"eliminando" en Compras. */
-    var rDet=await fetch(SB+'/rest/v1/detalle_ventas',{method:'POST',headers:H,body:JSON.stringify(cart.map(function(it){return {venta_id:v.id,prod_id:it.id,producto_nombre:it.nombre,categoria:it.cat,cantidad:it.qty,precio_unitario:it.precio,precio_total:it.total,es_unidad:it.esUnidad?true:false,uds_empaque:it.uds_empaque||1};}))});
+    var rDet=await fetch(SB+'/rest/v1/detalle_ventas',{method:'POST',headers:H,body:JSON.stringify(cart.map(function(it){return {venta_id:v.id,prod_id:it.id,producto_nombre:it.nombre,categoria:it.cat,cantidad:it.qty,precio_unitario:it.precio,precio_total:it.total,es_unidad:it.esUnidad?true:false,uds_empaque:it.uds_empaque||1,desc_item:it.descItem||0};}))});
     if(!rDet.ok){
       var errDet=await rDet.text();
       console.error('Error al guardar detalle_ventas:',errDet);
@@ -4360,11 +4367,19 @@ async function doVenta(){
           ').\n\nNo registres abonos sobre esta venta y repórtala para revisión antes de continuar.');
       }
     }
-    await upsertCli(cn,cw,cdir,cdet,total,pts,cid);
-    if(cw&&pts>0)procesarPuntosPorVenta(v,total,pts,cn,cw);
+    await upsertCli(cn,cw,cdir,cdet,total,cid);
+    /* PUNTOS 30D: la base acredita (una sola vez por venta). Si no llega la confirmacion, la venta queda en pendientes y se reintenta sola. */
+    var ptsMsg='';
+    if(cw&&pts>0){
+      var resPts=await acreditarVentaPuntos(v.id);
+      if(resPts.estado==='ok'&&resPts.d.ok){ptsMsg='';}
+      else if(resPts.estado==='ok'){pts=0;ptsMsg='Esta venta no sumó puntos: '+(resPts.d.motivo||'no cumple las condiciones');}
+      else ptsMsg='La venta quedó registrada, pero sus puntos están pendientes de acreditar. Se reintentará automáticamente.';
+      if(ptsMsg)toast('⚠ '+ptsMsg);
+    }
     lastVenta={id:v.id,numero:v.numero_venta,total:total,subtotal:subtotal,domicilio:domicilio,descuento:descFactura,cliente:cn,wa:cw,puntos:pts,pago:pago,items:cart.slice(),dir:cdir,det:cdet};
     document.getElementById('mSub').textContent=cn+(cdir?' | '+cdir:'');
-    document.getElementById('mNum').textContent='#'+String(v.numero_venta||'---').padStart(3,'0')+' | '+fmt(total)+(domicilio?' (dom: '+fmt(domicilio)+')':'')+' | +'+pts+' pts'+(esCartera?' 💳 CRÉDITO':'');
+    document.getElementById('mNum').textContent='#'+String(v.numero_venta||'---').padStart(3,'0')+' | '+fmt(total)+(domicilio?' (dom: '+fmt(domicilio)+')':'')+' | +'+pts+' pts'+(ptsMsg&&pts>0?' (pendientes)':'')+(esCartera?' 💳 CRÉDITO':'');
     document.getElementById('modal').classList.add('o');
     cart=[];domicilio=0;descFactura=0;bolsa=0;bolsaActiva=false;
     document.getElementById('domInput').value='';
@@ -4382,13 +4397,13 @@ async function doVenta(){
   btn.disabled=false;btn.textContent='Registrar venta';
 }
 
-async function upsertCli(n,w,dir,det,t,pts,eid){
+async function upsertCli(n,w,dir,det,t,eid){
   try{
     var update={nombre:n,ultima_compra:new Date().toISOString()};
     if(w)update.whatsapp=w;if(dir)update.direccion=dir;if(det)update.detalle=det;
     if(eid){
       var c2=clisDB.find(function(x){return x.id===eid;})||{};
-      update.puntos=(c2.puntos||0)+pts;update.total_compras=(c2.total_compras||0)+t;update.num_pedidos=(c2.num_pedidos||0)+1;
+      update.total_compras=(c2.total_compras||0)+t;update.num_pedidos=(c2.num_pedidos||0)+1;
       await fetch(SB+'/rest/v1/clientes_frecuentes?id=eq.'+eid,{method:'PATCH',headers:H,body:JSON.stringify(update)});
     } else if(n&&n!=='Cliente'){
       var q2=SB+'/rest/v1/clientes_frecuentes?id_licencia=eq.'+CID;
@@ -4396,10 +4411,10 @@ async function upsertCli(n,w,dir,det,t,pts,eid){
       var r2=await fetch(q2+'&select=*&limit=1',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
       var d2=await r2.json();
       if(d2&&d2.length){
-        var c3=d2[0];update.puntos=(c3.puntos||0)+pts;update.total_compras=(c3.total_compras||0)+t;update.num_pedidos=(c3.num_pedidos||0)+1;
+        var c3=d2[0];update.total_compras=(c3.total_compras||0)+t;update.num_pedidos=(c3.num_pedidos||0)+1;
         await fetch(SB+'/rest/v1/clientes_frecuentes?id=eq.'+c3.id,{method:'PATCH',headers:H,body:JSON.stringify(update)});
       } else {
-        update.id_licencia=CID;update.puntos=pts;update.total_compras=t;update.num_pedidos=1;
+        update.id_licencia=CID;update.puntos=0;update.total_compras=t;update.num_pedidos=1;
         /* HOTFIX COTIZACIONES: es_mayorista no existe en clientes_frecuentes; enviarlo
            hacia fallar el alta del cliente nuevo desde el POS. La casilla Mayorista
            sigue aplicando a la venta actual (puntos), como antes. */
@@ -4890,6 +4905,7 @@ async function loadClientesView(){
     var r=await fetch(SB+'/rest/v1/clientes_frecuentes?id_licencia=eq.'+CID+'&select=*&order=total_compras.desc',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
     var d=r.ok?await r.json():[];
     clisDB=d;
+    await cargarSaldosPuntos();
     var cc=document.getElementById('cliCount');if(cc)cc.textContent=d.length+' clientes';
     renderClientesView(d);
   }catch(e){document.getElementById('cliTable').innerHTML='<div style="text-align:center;padding:40px;color:red;">Error al cargar</div>';}
@@ -4917,7 +4933,7 @@ function renderClientesView(data){
           +'<button onclick="event.stopPropagation();eliminarCliente(\''+c.id+'\',\''+encodeURIComponent(c.nombre)+'\',\''+encodeURIComponent(c.whatsapp||'')+'\')" style="padding:4px 10px;border:1.5px solid var(--red-b);border-radius:6px;background:var(--red-bg);color:var(--red);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">&#128465; Eliminar</button>'
         +'</div>'
       +'</div>'
-      +'<div class="cli-stats"><div class="cli-stat"><div class="cli-stat-val">'+fmt(c.total_compras||0)+'</div><div class="cli-stat-lbl">compras</div></div><div class="cli-stat"><div class="cli-stat-val">'+(c.num_pedidos||0)+'</div><div class="cli-stat-lbl">pedidos</div></div><div class="cli-stat"><div class="cli-stat-val" style="color:var(--gold);">'+(c.puntos||0).toLocaleString('es-CO')+'</div><div class="cli-stat-lbl">puntos</div></div></div>'
+      +'<div class="cli-stats"><div class="cli-stat"><div class="cli-stat-val">'+fmt(c.total_compras||0)+'</div><div class="cli-stat-lbl">compras</div></div><div class="cli-stat"><div class="cli-stat-val">'+(c.num_pedidos||0)+'</div><div class="cli-stat-lbl">pedidos</div></div><div class="cli-stat"><div class="cli-stat-val" style="color:var(--gold);">'+(PUNTOS_SALDOS_ERROR?'—':saldoPtsDe(c).toLocaleString('es-CO'))+'</div><div class="cli-stat-lbl">puntos vigentes</div></div></div>'
       +'<div class="cli-meta"><div style="font-size:10px;color:var(--text3);">Ultima compra</div><div style="font-size:12px;font-weight:600;color:var(--text2);margin-top:2px;">'+ult+'</div></div>'
     +'</div>';
   }).join('');
@@ -10013,17 +10029,19 @@ async function eliminarVenta(id, num){
 async function eliminarCliente(id, nombreEnc, waEnc){
   var nombre=decodeURIComponent(nombreEnc||'');
   var wa=decodeURIComponent(waEnc||'');
-  if(!confirm('¿Eliminar al cliente "'+nombre+'"?\n\nSe eliminarán TODOS sus datos:\n• Perfil del cliente\n• Puntos acumulados\n• Historial de transacciones\n\nEsta acción no se puede deshacer.'))return;
+  if(wa&&!(await puedeEliminarsePts(wa)))return;
+  if(!confirm('¿Eliminar al cliente "'+nombre+'"?\n\nSe eliminará su perfil.\n\nEsta acción no se puede deshacer.'))return;
   try{
-    await fetch(SB+'/rest/v1/clientes_frecuentes?id=eq.'+id,{method:'DELETE',headers:H});
+    var rDelCli=await fetch(SB+'/rest/v1/clientes_frecuentes?id=eq.'+id,{method:'DELETE',headers:H});
+    if(!rDelCli.ok)throw new Error(await rDelCli.text());
     if(wa){
-      await fetch(SB+'/rest/v1/puntos_transacciones?id_licencia=eq.'+CID+'&cliente_whatsapp=eq.'+encodeURIComponent(wa),{method:'DELETE',headers:H});
-      await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa),{method:'DELETE',headers:H});
+      var rDelPts=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa),{method:'DELETE',headers:H});
+      if(!rDelPts.ok)toast('El cliente se eliminó, pero no su registro de puntos');
     }
     clisDB=clisDB.filter(function(c){return c.id!==id;});
     renderClientesView(clisDB);
     var cc=document.getElementById('cliCount');if(cc)cc.textContent=clisDB.length+' clientes';
-    toast('&#10003; Cliente y sus puntos eliminados correctamente');
+    toast('&#10003; Cliente eliminado correctamente');
   }catch(e){console.error(e);toast('Error al eliminar cliente');}
 }
 
@@ -11338,6 +11356,8 @@ function initPuntos(){
   var b=document.getElementById('ptsBusca');if(b)b.value='';
   var f=document.getElementById('ptsFormNuevo');if(f)f.style.display='none';
   cargarTodosPtsClientes();
+  sincronizarPuntos().then(function(n){if(n>0)cargarTodosPtsClientes();});
+  avisarVentasPorRevisar();
 }
 
 async function cargarTodosPtsClientes(){
@@ -11345,9 +11365,9 @@ async function cargarTodosPtsClientes(){
   if(!res)return;
   res.innerHTML='<div style="text-align:center;padding:30px;color:var(--text3);">Cargando clientes...</div>';
   try{
-    var r=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&order=puntos_saldo.desc&limit=100',
-      {headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
+    var d=await consultarPuntos(null,100);
+    if(document.getElementById('ptsBusca')&&document.getElementById('ptsBusca').value.trim().length>1)return; /* ya hay una busqueda en pantalla */
+    if(!d)throw new Error('consulta');
     if(!d.length){
       res.innerHTML='<div style="text-align:center;padding:48px 20px;color:var(--text3);">&#11088; Sin clientes en el programa de puntos aún. Las ventas registran puntos automáticamente.</div>';
       return;
@@ -11429,9 +11449,8 @@ async function buscarCliCanje(){
   var drop=document.getElementById('canjeCliDrop');
   if(!q||q.length<2){if(drop)drop.style.display='none';return;}
   try{
-    var url=SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&or=(nombre.ilike.*'+encodeURIComponent(q)+'*,whatsapp.ilike.*'+encodeURIComponent(q)+'*)&order=puntos_saldo.desc&limit=8';
-    var r=await fetch(url,{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
+    var d=await consultarPuntos(q,8);
+    if(!d){drop.innerHTML='<div style="padding:10px 14px;color:var(--red);font-size:12px;">No se pudo consultar el programa de puntos</div>';drop.style.display='block';return;}
     if(!d.length){drop.innerHTML='<div style="padding:10px 14px;color:var(--text3);font-size:12px;">Sin resultados</div>';drop.style.display='block';return;}
     drop.innerHTML=d.map(function(c){
       var enc=encodeURIComponent(JSON.stringify(c));
@@ -11442,12 +11461,13 @@ async function buscarCliCanje(){
 }
 
 function selCliCanje(enc){
+  if(canjeBloqueado())return;
   canjeCliActivo=JSON.parse(enc);
   canjeCart=[];
   renderSubmoduloCanje();
 }
 
-function quitarCliCanje(){canjeCliActivo=null;canjeCart=[];renderSubmoduloCanje();}
+function quitarCliCanje(){if(canjeBloqueado())return;canjeCliActivo=null;canjeCart=[];renderSubmoduloCanje();}
 
 function renderCliCanjeCard(){
   var card=document.getElementById('canjeCliCard');
@@ -11462,7 +11482,8 @@ function renderCliCanjeCard(){
     +'<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;">'+(canjeCliActivo.nombre||'Sin nombre')+'</div>'+(canjeCliActivo.whatsapp?'<div style="font-size:11px;color:var(--text3);">&#128241; '+canjeCliActivo.whatsapp+'</div>':'')+'</div>'
     +'<div style="text-align:right;"><div style="font-size:22px;font-weight:800;color:var(--gold);">'+saldo.toLocaleString('es-CO')+'</div><div style="font-size:10px;color:var(--gold);font-weight:600;">puntos</div></div>'
     +'<button onclick="quitarCliCanje()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:18px;">&#215;</button>'
-    +'</div>';
+    +'</div>'
+    +(saldo>0?'<div class="pts-vence" style="font-size:12px;color:var(--text2);margin-top:8px;text-align:right;">Vencen el '+venceTxtPts(canjeCliActivo.vence_at)+'</div>':'');
 }
 
 function renderCanjeCatalogo(){
@@ -11513,6 +11534,7 @@ async function editarPtsCanje(prodId,ptsActuales){
 }
 
 function addCanjeCart(prodId){
+  if(canjeBloqueado())return;
   if(!canjeCliActivo){toast('Primero selecciona un cliente');return;}
   var p=INVENTARIO.find(function(x){return x.id===prodId;});
   if(!p)return;
@@ -11531,6 +11553,7 @@ function addCanjeCart(prodId){
 }
 
 function chgCanjeCartQty(prodId,d){
+  if(canjeBloqueado())return;
   var it=canjeCart.find(function(x){return x.id===prodId;});
   if(!it)return;
   var p=INVENTARIO.find(function(x){return x.id===prodId;});
@@ -11547,7 +11570,7 @@ function chgCanjeCartQty(prodId,d){
   renderCanjeCart();renderCanjeCatalogo();
 }
 
-function removeCanjeCart(prodId){canjeCart=canjeCart.filter(function(x){return x.id!==prodId;});renderCanjeCart();renderCanjeCatalogo();}
+function removeCanjeCart(prodId){if(canjeBloqueado())return;canjeCart=canjeCart.filter(function(x){return x.id!==prodId;});renderCanjeCart();renderCanjeCatalogo();}
 
 function renderCanjeCart(){
   var el=document.getElementById('canjeCartPanel');
@@ -11581,58 +11604,49 @@ function renderCanjeCart(){
       +'<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;"><span>Saldo después</span><span style="color:'+(restante>=0?'var(--green)':'var(--red)')+';">'+restante.toLocaleString('es-CO')+' pts</span></div>'
       +'</div>';
   }
-  html+='<button onclick="confirmarCanje()" '+(puedeConfirmar?'':'disabled')+' style="width:100%;margin-top:12px;padding:12px;background:'+(puedeConfirmar?'var(--green)':'#ccc')+';color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:'+(puedeConfirmar?'pointer':'not-allowed')+';font-family:inherit;">&#10003; Confirmar canje</button>';
+  html+='<button id="btnConfirmarCanje" onclick="confirmarCanje()" '+(puedeConfirmar?'':'disabled')+' style="width:100%;margin-top:12px;padding:12px;background:'+(puedeConfirmar?'var(--green)':'#ccc')+';color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:'+(puedeConfirmar?'pointer':'not-allowed')+';font-family:inherit;">'+(canjeEnvio&&canjeEnvio.incierto?'&#8635; Reintentar canje':'&#10003; Confirmar canje')+'</button>'
+    +(canjeEnvio&&canjeEnvio.incierto?'<div style="font-size:11px;color:#B8860B;margin-top:8px;">No llegó la confirmación. Reintentar usa la misma operación: no descuenta dos veces.</div>':'');
   html+='</div></div>';
   el.innerHTML=html;
 }
 
 async function confirmarCanje(){
   if(!canjeCliActivo||!canjeCart.length){toast('Selecciona cliente y productos');return;}
-  var cli=canjeCliActivo;
-  var totalPts=canjeCart.reduce(function(s,it){return s+it.ptsReq*it.qty;},0);
-  var totalCosto=canjeCart.reduce(function(s,it){return s+(it.costo||0)*it.qty;},0);
-  var totalUnidades=canjeCart.reduce(function(s,it){return s+it.qty;},0);
-  var saldoActual=cli.puntos_saldo||0;
-  if(saldoActual<totalPts){toast('El cliente no tiene suficientes puntos');return;}
-  if(!confirm('¿Confirmar canje de '+totalUnidades+' producto(s) por '+totalPts.toLocaleString('es-CO')+' puntos?'))return;
-  var btn=document.querySelector('#canjeCartPanel button');
-  if(btn){btn.disabled=true;btn.textContent='Procesando...';}
-  try{
-    var saldoNuevo=saldoActual-totalPts;
-    var nombresProd=canjeCart.map(function(it){return it.qty+'x '+it.nombre;}).join(', ');
-    /* 1. Registrar venta tipo canje (total 0, no afecta ingresos) */
-    var ventaBody={id_cliente:CID,cliente_nombre:cli.nombre||'Cliente',total:0,subtotal:0,descuento:0,metodo_pago:'puntos',estado:'canje',puntos_ganados:0,domicilio:0};
-    var ventaId=null;
-    var vr=await fetch(SB+'/rest/v1/ventas',{method:'POST',headers:H,body:JSON.stringify(ventaBody)});
-    if(vr.ok){var varr=await vr.json();if(varr&&varr[0])ventaId=varr[0].id;}
-    /* 2. Detalle de la venta (para trazabilidad y reversa) */
-    if(ventaId){
-      await fetch(SB+'/rest/v1/detalle_ventas',{method:'POST',headers:H,body:JSON.stringify(canjeCart.map(function(it){return {venta_id:ventaId,prod_id:it.id,producto_nombre:it.nombre+' (CANJE)',categoria:it.categoria,cantidad:it.qty,precio_unitario:0,precio_total:0,es_unidad:false,uds_empaque:it.uds_empaque||1};}))});
-    }
-    /* 3. Descontar puntos del cliente */
-    var waFilter=cli.whatsapp?'&whatsapp=eq.'+encodeURIComponent(cli.whatsapp):'&id=eq.'+cli.id;
-    await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+waFilter,{method:'PATCH',headers:H,body:JSON.stringify({puntos_saldo:saldoNuevo,puntos_canjeados_total:(cli.puntos_canjeados_total||0)+totalPts,ultima_actividad:new Date().toISOString()})});
-    /* 4. Transacción de canje (con venta_id para poder revertir) */
-    await fetch(SB+'/rest/v1/puntos_transacciones',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,cliente_whatsapp:cli.whatsapp||null,tipo:'canje',puntos:totalPts,saldo_anterior:saldoActual,saldo_nuevo:saldoNuevo,venta_id:ventaId,descripcion:'Canje: '+nombresProd,registrado_por:'admin'})});
-    /* 5. Descontar inventario */
-    for(var i=0;i<canjeCart.length;i++){
-      var it=canjeCart[i];
-      var inv=INVENTARIO.find(function(p){return p.id===it.id;});
-      if(inv){inv.stock=Math.max(0,inv.stock-it.qty);await fetch(SB+'/rest/v1/inventario?id=eq.'+it.id+'&id_licencia=eq.'+CID,{method:'PATCH',headers:H,body:JSON.stringify({stock:inv.stock})});}
-    }
-    /* 6. Gasto de Fidelización = costo de la mercancía entregada (con tag para reversa) */
-    if(totalCosto>0){
-      await fetch(SB+'/rest/v1/gastos',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,descripcion:'Fidelización - Canje de puntos: '+nombresProd+' (cliente: '+(cli.nombre||'')+') [canje:'+(ventaId||'')+']',valor:totalCosto,categoria:'Fidelización',fecha:new Date().toISOString().split('T')[0]})});
-    }
-    toast('✅ Canje exitoso — '+totalPts.toLocaleString('es-CO')+' pts descontados');
-    canjeCart=[];canjeCliActivo=null;
-    renderSubmoduloCanje();
-    if(document.getElementById('vPOS')&&document.getElementById('vPOS').style.display!=='none')renderPOS();
-  }catch(e){
-    console.error(e);
-    toast('Error al procesar el canje. Intenta de nuevo.');
-    if(btn){btn.disabled=false;btn.textContent='✓ Confirmar canje';}
+  if(canjeEnvio&&canjeEnvio.enviando)return;
+  if(!canjeEnvio||!canjeEnvio.incierto){
+    var totalPts=canjeCart.reduce(function(s,it){return s+it.ptsReq*it.qty;},0);
+    var totalUnidades=canjeCart.reduce(function(s,it){return s+it.qty;},0);
+    if((canjeCliActivo.puntos_saldo||0)<totalPts){toast('El cliente no tiene suficientes puntos');return;}
+    if(!canjeCliActivo.whatsapp){toast('El cliente no tiene WhatsApp registrado');return;}
+    if(!confirm('¿Confirmar canje de '+totalUnidades+' producto(s) por '+totalPts.toLocaleString('es-CO')+' puntos?'))return;
+    canjeEnvio={params:{p_id_licencia:CID,p_whatsapp:canjeCliActivo.whatsapp,p_items:canjeCart.map(function(it){return {prod_id:it.id,cantidad:it.qty};}),p_puntos_esperados:totalPts,p_op_clave:nuevaClavePts()}};
   }
+  var envio=canjeEnvio;
+  envio.enviando=true;
+  var btn=document.getElementById('btnConfirmarCanje');
+  if(btn){btn.disabled=true;btn.textContent='Procesando...';}
+  var res=await rpcPuntos('puntos_canjear_productos',envio.params);
+  envio.enviando=false;
+  if(res.estado==='incierto'){
+    envio.incierto=true;
+    renderCanjeCart();
+    toast('Sin confirmación del canje. Pulsa Reintentar: no se descuenta dos veces.');
+    return;
+  }
+  canjeEnvio=null;
+  if(res.estado==='rechazo'||!res.d.ok){
+    if(res.d&&res.d.cliente)canjeCliActivo=res.d.cliente;
+    alert('No se hizo el canje.\n\n'+(res.msg||res.d.motivo));
+    await cargarInventarioSB();
+    renderSubmoduloCanje();
+    return;
+  }
+  toast('✅ Canje exitoso — '+res.d.puntos.toLocaleString('es-CO')+' pts descontados');
+  canjeCart=[];canjeCliActivo=null;
+  await cargarInventarioSB();
+  cargarSaldosPuntos();
+  renderSubmoduloCanje();
+  if(document.getElementById('vPOS')&&document.getElementById('vPOS').style.display!=='none')renderPOS();
 }
 
 /* ===== HISTORIAL DE CANJES + REVERSA ===== */
@@ -11643,13 +11657,15 @@ async function renderPtsHistorialCanjes(){
   try{
     var r=await fetch(SB+'/rest/v1/puntos_transacciones?id_licencia=eq.'+CID+'&tipo=in.(canje,devolucion)&order=created_at.desc&limit=100',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
     var d=r.ok?await r.json():[];
+    if(!r.ok)throw new Error('historial');
+    var revertidos={};d.forEach(function(x){if(x.canje_id)revertidos[x.canje_id]=1;});
     if(!d.length){cont.innerHTML='<div style="text-align:center;padding:48px;color:var(--text3);">&#128220; Aún no hay canjes registrados.</div>';return;}
     cont.innerHTML='<div style="background:#fff;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow);">'
       +'<div style="padding:14px 18px;border-bottom:1px solid var(--border);font-size:14px;font-weight:700;">&#128220; Historial de canjes y reversas</div>'
       +'<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">'
       +'<thead><tr style="background:#f9fafb;"><th style="padding:9px 12px;text-align:left;color:var(--text3);">Fecha</th><th style="padding:9px 12px;text-align:left;color:var(--text3);">Cliente</th><th style="padding:9px 12px;text-align:left;color:var(--text3);">Detalle</th><th style="padding:9px 12px;text-align:right;color:var(--text3);">Puntos</th><th style="padding:9px 12px;text-align:center;color:var(--text3);">Acción</th></tr></thead><tbody>'
       +d.map(function(t){
-        var fecha=new Date(t.created_at).toLocaleString('es-CO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+        var fecha=new Date(t.created_at).toLocaleString('es-CO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'America/Bogota'});
         var esCanje=t.tipo==='canje';
         var enc=encodeURIComponent(JSON.stringify({id:t.id,wa:t.cliente_whatsapp,puntos:t.puntos,venta_id:t.venta_id||null,desc:t.descripcion||''}));
         return '<tr style="border-bottom:1px solid var(--border);">'
@@ -11657,52 +11673,31 @@ async function renderPtsHistorialCanjes(){
           +'<td style="padding:9px 12px;">'+(t.cliente_whatsapp||'—')+'</td>'
           +'<td style="padding:9px 12px;color:var(--text2);max-width:280px;">'+(t.descripcion||'')+'</td>'
           +'<td style="padding:9px 12px;text-align:right;font-weight:700;color:'+(esCanje?'var(--red)':'var(--green)')+';">'+(esCanje?'−':'+')+(t.puntos||0).toLocaleString('es-CO')+'</td>'
-          +'<td style="padding:9px 12px;text-align:center;">'+(esCanje?'<button onclick="revertirCanje(decodeURIComponent(\''+enc+'\'))" style="font-size:11px;padding:4px 10px;border:1.5px solid var(--red-b);border-radius:6px;background:var(--red-bg);color:var(--red);cursor:pointer;font-family:inherit;font-weight:700;">&#8617;&#65039; Revertir</button>':'<span style="font-size:10px;color:var(--text3);">reversa</span>')+'</td>'
+          +'<td style="padding:9px 12px;text-align:center;">'+(esCanje&&revertidos[t.id]?'<span style="font-size:10px;color:var(--text3);">revertido</span>':esCanje?'<button onclick="revertirCanje(decodeURIComponent(\''+enc+'\'))" style="font-size:11px;padding:4px 10px;border:1.5px solid var(--red-b);border-radius:6px;background:var(--red-bg);color:var(--red);cursor:pointer;font-family:inherit;font-weight:700;">&#8617;&#65039; Revertir</button>':'<span style="font-size:10px;color:var(--text3);">reversa</span>')+'</td>'
         +'</tr>';
       }).join('')
       +'</tbody></table></div></div>';
   }catch(e){cont.innerHTML='<div style="color:var(--red);padding:20px;">Error al cargar historial.</div>';}
 }
 
+var _revClaves={};   /* misma clave por canje hasta tener respuesta: reintentar no revierte dos veces */
 async function revertirCanje(enc){
   var t=JSON.parse(enc);
-  if(!confirm('¿Revertir este canje?\n\nSe devolverán '+(t.puntos||0).toLocaleString('es-CO')+' puntos al cliente, se reintegrará el inventario y se reversará el costo en contabilidad.\n\nEsta acción no se puede deshacer.'))return;
-  try{
-    /* 1. Devolver puntos al cliente + registrar devolución */
-    if(t.wa){
-      var rc=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(t.wa)+'&select=puntos_saldo,puntos_canjeados_total',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-      var dc=rc.ok?await rc.json():[];
-      if(dc.length){
-        var nuevoSaldo=(dc[0].puntos_saldo||0)+(t.puntos||0);
-        var nuevoCanj=Math.max(0,(dc[0].puntos_canjeados_total||0)-(t.puntos||0));
-        await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(t.wa),{method:'PATCH',headers:H,body:JSON.stringify({puntos_saldo:nuevoSaldo,puntos_canjeados_total:nuevoCanj,ultima_actividad:new Date().toISOString()})});
-        await fetch(SB+'/rest/v1/puntos_transacciones',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,cliente_whatsapp:t.wa,tipo:'devolucion',puntos:t.puntos,saldo_anterior:dc[0].puntos_saldo||0,saldo_nuevo:nuevoSaldo,descripcion:'Reversa de canje: '+(t.desc||''),registrado_por:'admin'})});
-      }
-    }
-    /* 2. Reintegrar inventario + eliminar venta + gasto vinculado (si tiene venta_id) */
-    if(t.venta_id){
-      var rd=await fetch(SB+'/rest/v1/detalle_ventas?venta_id=eq.'+t.venta_id+'&select=*',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-      var items=rd.ok?await rd.json():[];
-      for(var i=0;i<items.length;i++){
-        var dit=items[i];
-        var inv=dit.prod_id?INVENTARIO.find(function(p){return p.id===dit.prod_id;}):null;
-        if(inv){inv.stock=inv.stock+(dit.cantidad||0);await fetch(SB+'/rest/v1/inventario?id=eq.'+inv.id+'&id_licencia=eq.'+CID,{method:'PATCH',headers:H,body:JSON.stringify({stock:inv.stock})});}
-      }
-      await fetch(SB+'/rest/v1/detalle_ventas?venta_id=eq.'+t.venta_id,{method:'DELETE',headers:H});
-      var rVentaCanjeDel=await fetch(SB+'/rest/v1/ventas?id=eq.'+t.venta_id,{method:'DELETE',headers:H});
-      if(!rVentaCanjeDel.ok){
-        console.error('Error al eliminar venta de canje:', await rVentaCanjeDel.text());
-        toast('Error al revertir el canje — la venta no se pudo eliminar');
-        return;
-      }
-      await fetch(SB+'/rest/v1/gastos?id_licencia=eq.'+CID+'&descripcion=ilike.*'+encodeURIComponent('[canje:'+t.venta_id+']')+'*',{method:'DELETE',headers:H});
-    }
-    /* 3. Eliminar la transacción de canje original */
-    await fetch(SB+'/rest/v1/puntos_transacciones?id=eq.'+t.id,{method:'DELETE',headers:H});
-    toast('↩️ Canje revertido correctamente');
-    renderPtsHistorialCanjes();
-    if(document.getElementById('vPOS')&&document.getElementById('vPOS').style.display!=='none')renderPOS();
-  }catch(e){console.error(e);toast('Error al revertir el canje');}
+  if(_revClaves[t.id]&&_revClaves[t.id].enviando)return;
+  if(!confirm('¿Revertir este canje?\n\nSe reintegrará el inventario y se reversará el costo en contabilidad.\n\nLos '+(t.puntos||0).toLocaleString('es-CO')+' puntos SOLO se devuelven si el canje es del periodo vigente del cliente; si es anterior al reinicio o de un periodo vencido, no se devuelven. La reversa no amplía la vigencia.\n\nEsta acción no se puede deshacer.'))return;
+  var op=_revClaves[t.id]=_revClaves[t.id]||{clave:nuevaClavePts()};
+  op.enviando=true;
+  var res=await rpcPuntos('puntos_revertir_canje',{p_id_licencia:CID,p_canje_id:t.id,p_op_clave:op.clave});
+  op.enviando=false;
+  if(res.estado==='incierto'){alert('No llegó la confirmación de la reversa. Vuelve a pulsar Revertir: usa la misma operación y no se aplica dos veces.');return;}
+  delete _revClaves[t.id];
+  if(res.estado==='rechazo'){alert('No se revirtió el canje.\n\n'+res.msg);renderPtsHistorialCanjes();return;}
+  toast('↩️ Canje revertido — '+(res.d.puntos_devueltos>0?res.d.puntos_devueltos.toLocaleString('es-CO')+' pts devueltos':'sin devolver puntos (anterior al reinicio o vencido)'));
+  if(res.d.lineas_sin_producto>0)alert('El canje se revirtió, pero '+res.d.lineas_sin_producto+' producto(s) ya no existen en el inventario y no se pudieron reintegrar.');
+  await cargarInventarioSB();
+  cargarSaldosPuntos();
+  renderPtsHistorialCanjes();
+  if(document.getElementById('vPOS')&&document.getElementById('vPOS').style.display!=='none')renderPOS();
 }
 
 async function buscarPtsCliente(){
@@ -11711,9 +11706,8 @@ async function buscarPtsCliente(){
   if(q.length<2){res.innerHTML='';return;}
   res.innerHTML='<div style="text-align:center;padding:30px;color:var(--text3);">Buscando...</div>';
   try{
-    var url=SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&or=(nombre.ilike.*'+encodeURIComponent(q)+'*,whatsapp.ilike.*'+encodeURIComponent(q)+'*)&order=puntos_saldo.desc&limit=10';
-    var r=await fetch(url,{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
+    var d=await consultarPuntos(q,10);
+    if(!d)throw new Error('consulta');
     if(!d.length){
       res.innerHTML='<div style="text-align:center;padding:36px;color:var(--text3);">Sin resultados para "<strong>'+q+'</strong>".<br><br><button class="pts-btn" style="margin-top:8px;" onclick="mostrarFormNuevoPts()">&#43; Registrar cliente</button></div>';
       return;
@@ -11775,6 +11769,7 @@ function renderPtsCard(c){
         '<div class="pts-saldo-n">'+(saldo).toLocaleString('es-CO')+'</div>'+
         '<div class="pts-saldo-l">puntos</div>'+
         '<div class="pts-saldo-v">&#8776; '+fmt(valorCOP)+'</div>'+
+        (saldo>0?'<div class="pts-vence" style="font-size:11px;color:var(--text2);margin-top:2px;">Vencen el '+venceTxtPts(c.vence_at)+'</div>':'')+
       '</div>'+
     '</div>'+
     '<div class="pts-stats-row">'+
@@ -11812,14 +11807,11 @@ function renderPtsCard(c){
 async function eliminarPtsCliente(waEnc, nombreEnc, id){
   var wa=decodeURIComponent(waEnc||'');
   var nombre=decodeURIComponent(nombreEnc||'');
-  if(!confirm('¿Eliminar a "'+nombre+'" del programa de puntos?\n\nSe eliminarán:\n• Todos sus puntos acumulados\n• Historial de transacciones\n\nEsta acción no se puede deshacer.'))return;
+  if(wa&&!(await puedeEliminarsePts(wa)))return;
+  if(!confirm('¿Eliminar a "'+nombre+'" del programa de puntos?\n\nEsta acción no se puede deshacer.'))return;
   try{
-    if(wa){
-      await fetch(SB+'/rest/v1/puntos_transacciones?id_licencia=eq.'+CID+'&cliente_whatsapp=eq.'+encodeURIComponent(wa),{method:'DELETE',headers:H});
-      await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa),{method:'DELETE',headers:H});
-    } else if(id){
-      await fetch(SB+'/rest/v1/puntos_clientes?id=eq.'+id,{method:'DELETE',headers:H});
-    }
+    var rDel=await fetch(SB+'/rest/v1/puntos_clientes?'+(wa?'id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa):'id=eq.'+id),{method:'DELETE',headers:H});
+    if(!rDel.ok)throw new Error(await rDel.text());
     toast('&#10003; '+nombre+' eliminado del programa de puntos');
     cargarTodosPtsClientes();
   }catch(e){console.error(e);toast('Error al eliminar cliente de puntos');}
@@ -11834,7 +11826,7 @@ function cargarHistorialPts(wa){
     var el=document.getElementById('ptsHist_'+waId);
     if(!el)return;
     if(!d||!d.length){el.innerHTML='<div style="text-align:center;padding:16px;color:var(--text3);font-size:12px;">Sin movimientos aun. Los puntos se registran con cada venta.</div>';return;}
-    var tipos={acumulacion:{lbl:'Ganados',cls:'ac',ic:'&#11088;'},canje:{lbl:'Canje',cls:'ca',ic:'&#127873;'},vencimiento:{lbl:'Vencidos',cls:'ve',ic:'&#9200;'},devolucion:{lbl:'Devol.',cls:'de',ic:'&#8617;&#65039;'}};
+    var tipos={acumulacion:{lbl:'Ganados',cls:'ac',ic:'&#11088;'},canje:{lbl:'Canje',cls:'ca',ic:'&#127873;'},vencimiento:{lbl:'Vencidos',cls:'ve',ic:'&#9200;'},reinicio:{lbl:'Reinicio',cls:'ve',ic:'&#128260;'},reversion_reinicio:{lbl:'Rev. reinicio',cls:'de',ic:'&#128260;'},compensacion_reversion:{lbl:'Compensación',cls:'de',ic:'&#8617;&#65039;'},correccion_vencimiento:{lbl:'Corrección',cls:'de',ic:'&#8617;&#65039;'},devolucion:{lbl:'Devol.',cls:'de',ic:'&#8617;&#65039;'}};
     el.innerHTML='<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">'+
       '<thead><tr style="background:#f9fafb;">'+
         '<th style="padding:8px 10px;text-align:left;color:var(--text3);font-weight:600;">Fecha</th>'+
@@ -11845,9 +11837,9 @@ function cargarHistorialPts(wa){
       '</tr></thead><tbody>'+
       d.map(function(t){
         var tp=tipos[t.tipo]||{lbl:t.tipo,cls:'ac',ic:'&#8226;'};
-        var esPos=(t.tipo==='acumulacion'||t.tipo==='devolucion');
+        var esPos=(t.tipo==='acumulacion'||t.tipo==='devolucion'||t.tipo==='reversion_reinicio'||t.tipo==='correccion_vencimiento'||t.tipo==='compensacion_reversion');
         return '<tr style="border-bottom:1px solid var(--border);">'+
-          '<td style="padding:8px 10px;color:var(--text2);">'+new Date(t.created_at).toLocaleDateString('es-CO',{day:'2-digit',month:'short'})+'</td>'+
+          '<td style="padding:8px 10px;color:var(--text2);">'+new Date(t.created_at).toLocaleDateString('es-CO',{day:'2-digit',month:'short',timeZone:'America/Bogota'})+'</td>'+
           '<td style="padding:8px 10px;"><span class="pts-tipo '+tp.cls+'">'+tp.ic+' '+tp.lbl+'</span></td>'+
           '<td style="padding:8px 10px;text-align:right;font-weight:700;color:'+(esPos?'var(--green)':'var(--red)')+';">'+(esPos?'+':'-')+(t.puntos||0).toLocaleString('es-CO')+'</td>'+
           '<td style="padding:8px 10px;text-align:right;font-weight:600;">'+(t.saldo_nuevo||0).toLocaleString('es-CO')+'</td>'+
@@ -11872,31 +11864,30 @@ function previewCanje(waId,saldo){
   prev.textContent='= '+fmt(pts*PUNTOS_VALOR)+' de descuento';
 }
 
+var _canjeDescOp={};   /* por cliente: un envio sin confirmar se repite IGUAL (mismos puntos y clave) */
 async function aplicarCanje(encWa,encNombre,saldo,waId){
   var wa=decodeURIComponent(encWa);
   var nombre=decodeURIComponent(encNombre);
-  var inp=document.getElementById('ptsCanje_'+waId);
-  var pts=Math.floor((parseInt(inp?inp.value:PUNTOS_MIN_CANJE)||PUNTOS_MIN_CANJE)/PUNTOS_MIN_CANJE)*PUNTOS_MIN_CANJE;
-  if(pts<PUNTOS_MIN_CANJE){toast('Minimo '+PUNTOS_MIN_CANJE+' puntos para canjear');return;}
-  if(pts>saldo){toast('No tiene suficientes puntos');return;}
-  var valorDesc=pts*PUNTOS_VALOR;
-  if(!confirm('Canjear '+pts.toLocaleString('es-CO')+' puntos\n= '+fmt(valorDesc)+' de descuento\nCliente: '+nombre+'?'))return;
-  try{
-    var nuevoSaldo=saldo-pts;
-    var ahora=new Date().toISOString();
-    // Obtener canjeados actuales para sumar
-    var rc=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa)+'&select=puntos_canjeados_total',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var dc=rc.ok?await rc.json():[];
-    var canjeadosTotal=(dc[0]?dc[0].puntos_canjeados_total||0:0)+pts;
-    // Actualizar saldo
-    await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa),{method:'PATCH',headers:H,body:JSON.stringify({puntos_saldo:nuevoSaldo,puntos_canjeados_total:canjeadosTotal,ultima_actividad:ahora})});
-    // Registrar transaccion
-    await fetch(SB+'/rest/v1/puntos_transacciones',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,cliente_whatsapp:wa,tipo:'canje',puntos:pts,saldo_anterior:saldo,saldo_nuevo:nuevoSaldo,descripcion:'Canje por '+fmt(valorDesc)+' de descuento',registrado_por:'admin'})});
-    toast('&#127873; Canje aplicado: '+pts.toLocaleString('es-CO')+' pts = '+fmt(valorDesc));
-    // Refrescar tarjeta
-    document.getElementById('ptsBusca').value=nombre;
-    await buscarPtsCliente();
-  }catch(e){toast('Error al aplicar canje');console.error(e);}
+  var op=_canjeDescOp[wa];
+  if(op&&op.enviando)return;
+  if(!op){
+    var inp=document.getElementById('ptsCanje_'+waId);
+    var pts=Math.floor((parseInt(inp?inp.value:PUNTOS_MIN_CANJE)||PUNTOS_MIN_CANJE)/PUNTOS_MIN_CANJE)*PUNTOS_MIN_CANJE;
+    if(pts<PUNTOS_MIN_CANJE){toast('Minimo '+PUNTOS_MIN_CANJE+' puntos para canjear');return;}
+    if(pts>saldo){toast('No tiene suficientes puntos');return;}
+    if(!confirm('Canjear '+pts.toLocaleString('es-CO')+' puntos\n= '+fmt(pts*PUNTOS_VALOR)+' de descuento\nCliente: '+nombre+'?'))return;
+    op=_canjeDescOp[wa]={pts:pts,clave:nuevaClavePts()};
+  } else if(!confirm('El canje anterior de '+op.pts.toLocaleString('es-CO')+' puntos quedó sin confirmación.\n¿Reintentarlo? No se descuenta dos veces.'))return;
+  op.enviando=true;
+  var res=await rpcPuntos('puntos_canjear_descuento',{p_id_licencia:CID,p_whatsapp:wa,p_puntos:op.pts,p_op_clave:op.clave});
+  op.enviando=false;
+  if(res.estado==='incierto'){alert('No llegó la confirmación del canje. Vuelve a pulsar Canjear para reintentar: usa la misma operación y no descuenta dos veces.');return;}
+  delete _canjeDescOp[wa];
+  if(res.estado==='rechazo'||!res.d.ok)alert('No se hizo el canje.\n\n'+(res.msg||res.d.motivo));
+  else toast('&#127873; Canje aplicado: '+res.d.puntos.toLocaleString('es-CO')+' pts = '+fmt(res.d.valor));
+  cargarSaldosPuntos();
+  document.getElementById('ptsBusca').value=nombre;
+  await buscarPtsCliente();
 }
 
 async function renderPtsRanking(){
@@ -11904,8 +11895,9 @@ async function renderPtsRanking(){
   if(!cont)return;
   cont.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">Cargando ranking...</div>';
   try{
-    var r=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&puntos_saldo=gt.0&order=puntos_saldo.desc&limit=25',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
+    var d=await consultarPuntos(null,25);
+    if(!d)throw new Error('consulta');
+    d=d.filter(function(c){return c.puntos_saldo>0;});
     if(!d.length){cont.innerHTML='<div style="text-align:center;padding:48px;color:var(--text3);">&#11088; Nadie tiene puntos acumulados todavia.</div>';return;}
     var medals=['&#129351;','&#129352;','&#129353;'];
     var avColors=['#DAA520','#10B981','#3B82F6','#C9622F','#8B5CF6'];
@@ -11936,10 +11928,9 @@ async function renderPtsMetricas(){
   if(!cont)return;
   cont.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">Cargando metricas...</div>';
   try{
-    var r=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&select=nombre,puntos_saldo,puntos_ganados_total,puntos_canjeados_total,total_compras,num_pedidos',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
-    var rTop=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&puntos_saldo=gt.0&order=puntos_saldo.desc&limit=1&select=nombre,puntos_saldo',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var dTop=rTop.ok?await rTop.json():[];
+    var d=await consultarPuntos(null,5000);
+    if(!d)throw new Error('consulta');
+    var dTop=d.filter(function(c){return c.puntos_saldo>0;}).slice(0,1);
     var totalCli=d.length;
     var totalSaldo=d.reduce(function(s,c){return s+(c.puntos_saldo||0);},0);
     var totalGanados=d.reduce(function(s,c){return s+(c.puntos_ganados_total||0);},0);
@@ -11951,7 +11942,7 @@ async function renderPtsMetricas(){
     cont.innerHTML=
       '<div class="pts-met-grid">'+
         mkPtsMet('&#128101;','Clientes en programa',totalCli,'registrados','var(--blue)')+
-        mkPtsMet('&#11088;','Puntos en circulacion',totalSaldo.toLocaleString('es-CO'),'saldo activo total','var(--gold)')+
+        mkPtsMet('&#11088;','Puntos en circulacion',totalSaldo.toLocaleString('es-CO'),'saldo vigente total','var(--gold)')+
         mkPtsMet('&#128176;','Valor en circulacion',fmt(totalSaldo*PUNTOS_VALOR),'descuento potencial','var(--green)')+
         mkPtsMet('&#127873;','Puntos canjeados',totalCanjeados.toLocaleString('es-CO'),pctCanje+'% del total ganado','var(--accent)')+
         mkPtsMet('&#128202;','Promedio por cliente',promPts.toLocaleString('es-CO'),'puntos por cliente','var(--text)')+
@@ -11987,7 +11978,8 @@ function renderPtsReglas(){
       ['Ventas a credito / pago parcial (cartera)','No acumulan'],
       ['Ventas sin WhatsApp registrado','No acumulan'],
       ['Ventas por debajo de '+fmt(PUNTOS_MIN_COMPRA),'No acumulan'],
-      ['Canjes de productos','No acumulan']
+      ['Canjes de productos','No acumulan'],
+      ['Clientes mayoristas','No acumulan']
     ])+
     mkPtsRegla('&#127873;','Como se canjean puntos por productos',[
       ['Valor de cada punto',''+fmt(PUNTOS_VALOR)+' de su precio'],
@@ -12001,12 +11993,17 @@ function renderPtsReglas(){
       ['Inventario','Se descuenta el producto canjeado'],
       ['Contabilidad','Costo entra como gasto de Fidelizacion'],
       ['Modulo de ventas','Aparece como movimiento (canje, $0)'],
-      ['Reversible','Si, desde la pestaña Historial']
+      ['Reversible','Si, desde Historial (devuelve puntos solo si siguen vigentes)']
     ])+
-    mkPtsRegla('&#9200;','Vencimiento de puntos',[
-      ['Dias de inactividad para vencer',''+PUNTOS_VENCIMIENTO+' dias'],
-      ['Se cuentan desde','Ultima compra o canje'],
-      ['Se procesan al abrir perfil','Automaticamente']
+    mkPtsRegla('&#9200;','Vigencia de los puntos',[
+      ['Vigencia de todo el saldo',''+PUNTOS_VENCIMIENTO+' días exactos (720 horas)'],
+      ['Se cuentan desde','La última compra que acumula puntos'],
+      ['Qué renueva el saldo completo','Solo otra compra que acumule puntos'],
+      ['No renuevan','Compras que no acumulan, canjes ni reversas'],
+      ['Al cumplirse la fecha y hora','El saldo vence y no se puede canjear'],
+      ['Compra posterior al vencimiento','Empieza de cero, sin recuperar lo vencido'],
+      ['Cotizaciones convertidas en venta','Acumulan y renuevan si cumplen las condiciones'],
+      ['Hora de referencia','America/Bogota']
     ])+
     '</div>';
 }
@@ -12020,41 +12017,116 @@ function mkPtsRegla(ic,tit,filas){
   '</div>';
 }
 
-async function procesarPuntosPorVenta(venta,total,pts,nombre,wa){
-  if(!wa||pts<=0)return;
-  try{
-    var r=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa)+'&select=*',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
-    var ahora=new Date().toISOString();
-    if(d&&d.length){
-      var cli=d[0];
-      var nuevoSaldo=(cli.puntos_saldo||0)+pts;
-      await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa),{method:'PATCH',headers:H,body:JSON.stringify({puntos_saldo:nuevoSaldo,puntos_ganados_total:(cli.puntos_ganados_total||0)+pts,total_compras:(cli.total_compras||0)+total,num_pedidos:(cli.num_pedidos||0)+1,ultima_compra:ahora,ultima_actividad:ahora})});
-      await fetch(SB+'/rest/v1/puntos_transacciones',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,cliente_whatsapp:wa,tipo:'acumulacion',puntos:pts,saldo_anterior:cli.puntos_saldo||0,saldo_nuevo:nuevoSaldo,venta_id:venta?venta.id:null,valor_venta:total,descripcion:nombre+' - compra '+fmt(total),registrado_por:'pos'})});
-    }else{
-      var r2=await fetch(SB+'/rest/v1/puntos_clientes',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,nombre:nombre,whatsapp:wa,puntos_saldo:pts,puntos_ganados_total:pts,puntos_canjeados_total:0,total_compras:total,num_pedidos:1,ultima_compra:ahora,ultima_actividad:ahora})});
-      if(r2.ok){
-        await fetch(SB+'/rest/v1/puntos_transacciones',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,cliente_whatsapp:wa,tipo:'acumulacion',puntos:pts,saldo_anterior:0,saldo_nuevo:pts,venta_id:venta?venta.id:null,valor_venta:total,descripcion:nombre+' - primer registro, compra '+fmt(total),registrado_por:'pos'})});
+/* ===== PUNTOS 30D — INICIO =====
+   Todo el saldo, la vigencia, la acreditacion, los canjes y las reversas viven en la base (PUNTOS_30D_INSTALAR.sql).
+   Aqui solo se llama y se muestra. Un envio sin respuesta se repite con la MISMA clave: nunca se aplica dos veces. */
+var PUNTOS_SALDOS={},PUNTOS_SALDOS_ERROR=false;
+var canjeEnvio=null;
+var PUNTOS_TIMEOUT_MS=15000;
+var PUNTOS_URL=SB+'/rest/v1/rpc/';
+function canjeBloqueado(){
+  if(!canjeEnvio)return false;
+  toast(canjeEnvio.enviando?'El canje se está procesando':'Hay un canje sin confirmar: pulsa Reintentar antes de cambiarlo');
+  return true;
+}
+function nuevaClavePts(){
+  if(crypto.randomUUID)return 'pts-'+crypto.randomUUID();
+  var b=crypto.getRandomValues(new Uint8Array(16)),h=Array.prototype.map.call(b,function(x){return ('0'+x.toString(16)).slice(-2);}).join('');
+  return 'pts-'+h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20);
+}
+/* Siempre en America/Bogota, sin importar la zona del equipo. */
+function venceTxtPts(iso){
+  if(!iso)return '—';
+  return new Date(iso).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' (hora Colombia)';
+}
+/* ok {d} | rechazo {msg,codigo}: la base no aplico nada | incierto: pudo aplicarse o no (sin respuesta, 5xx o ilegible) */
+async function rpcPuntos(fn,params,intentos){
+  for(var i=0;i<(intentos||3);i++){
+    var r=null,ac=typeof AbortController!=='undefined'?new AbortController():null;
+    var to=ac?setTimeout(function(a){a.abort();},PUNTOS_TIMEOUT_MS,ac):null;
+    try{
+      r=await fetch(SB+'/rest/v1/rpc/'+fn,Object.assign({method:'POST',headers:H,body:JSON.stringify(params)},ac?{signal:ac.signal}:{}));
+      if(r.status<500){
+        var tx=await r.text(),j=JSON.parse(tx);
+        if(r.ok)return{estado:'ok',d:j};
+        if(j.code==='PU050'&&i<(intentos||3)-1){await new Promise(function(s){setTimeout(s,600);});continue;}
+        return{estado:'rechazo',codigo:j.code||'',msg:r.status===404?'El programa de puntos todavía no está instalado en la base de datos.':(j.message||'La base rechazó la operación.')};
       }
-    }
-  }catch(e){console.warn('Error procesando puntos por venta:',e);}
+    }catch(e){console.warn(fn,e);}
+    finally{if(to)clearTimeout(to);}
+    await new Promise(function(s){setTimeout(s,500*(i+1));});
+  }
+  return{estado:'incierto'};
 }
-
-async function verificarVencimientoPuntos(wa){
-  if(!wa)return;
+async function consultarPuntos(q,limite){
+  return leerPuntos(PUNTOS_URL+'puntos_consultar?p_id_licencia='+encodeURIComponent(CID)+'&p_limite='+(limite||1000)+(q?'&p_busqueda='+encodeURIComponent(q):''));
+}
+/* Consultas por GET: solo lectura, no cuentan como operacion en curso para el aviso de actualizacion. */
+async function leerPuntos(url){
+  for(var i=0;i<2;i++){
+    try{
+      var r=await fetch(url,{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
+      var d=r.ok?await r.json():null;
+      if(Array.isArray(d))return d;
+      if(r.status<500)return null;
+    }catch(e){console.warn('puntos',e);}
+  }
+  return null;
+}
+async function cargarSaldosPuntos(){
+  var d=await consultarPuntos(null,5000);
+  PUNTOS_SALDOS_ERROR=!d;
+  if(!d)return;
+  var m={};d.forEach(function(c){m[c.whatsapp]=c;});PUNTOS_SALDOS=m;
+}
+/* Saldo VIGENTE del programa (nunca el contador antiguo de la ficha). Si el plazo se cumple con la pantalla abierta, muestra 0. */
+function saldoPtsDe(c){
+  var p=c&&c.whatsapp?PUNTOS_SALDOS[c.whatsapp]:null;
+  return p&&p.vence_at&&new Date(p.vence_at).getTime()>Date.now()?(p.puntos_saldo||0):0;
+}
+function acreditarVentaPuntos(ventaId){return rpcPuntos('puntos_acreditar_venta',{p_id_licencia:CID,p_venta_id:ventaId});}
+/* Acredita ventas cuya confirmacion se perdio (en este u otro equipo) y registra vencimientos. Todo es idempotente. */
+async function sincronizarPuntos(){
+  var n=0;
+  var p=await leerPuntos(PUNTOS_URL+'puntos_pendientes?p_id_licencia='+encodeURIComponent(CID));
+  if(p){
+    for(var i=0;i<p.length;i++){
+      var r=await acreditarVentaPuntos(p[i].venta_id);
+      if(r.estado==='incierto')break;
+      n++;
+    }
+  }
+  await rpcPuntos('puntos_registrar_vencidos',{p_id_licencia:CID},1);
+  return n;
+}
+/* Al abrir la aplicacion: consulta (solo lectura) y solo si hay ventas pendientes las acredita. */
+setTimeout(function(){
+  leerPuntos(PUNTOS_URL+'puntos_pendientes?p_id_licencia='+encodeURIComponent(CID)).then(function(p){if(p&&p.length)return sincronizarPuntos();}).then(cargarSaldosPuntos);
+},4000);
+/* Ventas de una version anterior, o editadas antes de acreditarse, cuya elegibilidad no se puede demostrar. No se acreditan por suposicion: se muestran para que el
+   administrador las compruebe y resuelva (PUNTOS_30D_RESOLVER_VENTA.sql). Conservan la fecha original de la compra. */
+function avisarVentasPorRevisar(){
+  return leerPuntos(PUNTOS_URL+'puntos_por_revisar?p_id_licencia='+encodeURIComponent(CID)).then(function(d){
+    var res=document.getElementById('ptsBuscaRes'),el=document.getElementById('ptsPorRevisar');
+    if(!res)return;
+    if(!el){el=document.createElement('div');el.id='ptsPorRevisar';res.parentNode.insertBefore(el,res);}
+    if(!d){el.innerHTML='<div style="font-size:12px;color:var(--red);padding:8px 2px;">No se pudo comprobar si hay ventas pendientes de acreditar.</div>';return;}
+    if(!d.length){el.innerHTML='';return;}
+    var falta={whatsapp:'WhatsApp',posible_descuento:'posible descuento',precio_no_comprobable:'precio no comprobable',detalle:'detalle incompleto',whatsapp_cambiado:'WhatsApp cambiado',sin_dato_descuento:'sin dato de descuento',confirmar_no_mayorista:'confirmar que no es mayorista'};
+    el.innerHTML='<div style="background:#FFF8E1;border:1.5px solid #fcd34d;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12px;"><strong>⚠ '+d.length+' venta'+(d.length>1?'s':'')+' por comprobar sin acreditar</strong><div style="margin:4px 0;">No se perdieron: el administrador debe comprobarlas (versión anterior o editadas). Mantén todos los equipos actualizados.</div>'
+      +d.map(function(v){return '<div>Venta #'+String(v.numero_venta||'').padStart(3,'0')+' · '+fmt(Number(v.total)||0)+' · '+(Number(v.puntos)||0)+' pts · '+venceTxtPts(v.fecha)+' · falta: '+(v.faltan||[]).map(function(x){return falta[x]||'revisión';}).join(', ')+'</div>';}).join('')+'</div>';
+  });
+}
+/* Un cliente con movimientos de puntos no se elimina: su historial se conserva (la base tambien lo impide). */
+async function puedeEliminarsePts(wa){
   try{
-    var r=await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa)+'&select=puntos_saldo,ultima_actividad',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-    var d=r.ok?await r.json():[];
-    if(!d||!d.length||!d[0].puntos_saldo||!d[0].ultima_actividad)return;
-    var cli=d[0];
-    var dias=Math.floor((Date.now()-new Date(cli.ultima_actividad).getTime())/(864e5));
-    if(dias>=PUNTOS_VENCIMIENTO){
-      var ptsV=cli.puntos_saldo;
-      await fetch(SB+'/rest/v1/puntos_clientes?id_licencia=eq.'+CID+'&whatsapp=eq.'+encodeURIComponent(wa),{method:'PATCH',headers:H,body:JSON.stringify({puntos_saldo:0,ultima_actividad:new Date().toISOString()})});
-      await fetch(SB+'/rest/v1/puntos_transacciones',{method:'POST',headers:H,body:JSON.stringify({id_licencia:CID,cliente_whatsapp:wa,tipo:'vencimiento',puntos:ptsV,saldo_anterior:ptsV,saldo_nuevo:0,descripcion:'Puntos vencidos por inactividad de '+dias+' dias',registrado_por:'sistema'})});
-    }
-  }catch(e){console.warn('Error verificando vencimiento:',e);}
+    var r=await fetch(SB+'/rest/v1/puntos_transacciones?id_licencia=eq.'+CID+'&cliente_whatsapp=eq.'+encodeURIComponent(wa)+'&select=id&limit=1',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    if((await r.json()).length){alert('Este cliente tiene movimientos de puntos y no se puede eliminar: su historial debe conservarse.');return false;}
+    return true;
+  }catch(e){console.error(e);toast('No se pudo comprobar el historial de puntos — no se eliminó nada');return false;}
 }
+/* ===== PUNTOS 30D — FIN ===== */
 </script>
 
 <!-- MODAL CONFIRMACION VENTA -->
@@ -12972,6 +13044,7 @@ async function abrirEditarVenta(id){
   editVentaCargaFallida = true;
   editVentaOriginal = VENTAS_MES.find(function(v){return v.id===id;});
   if(!editVentaOriginal)return;
+  if(editVentaOriginal.estado==='canje'){editVentaId=null;editVentaOriginal=null;alert('Un canje no se edita. Para corregirlo, reviértelo desde Programa de Puntos → Historial y hazlo de nuevo.');return;}
   document.getElementById('editVentaTitulo').textContent='Editar Venta #'+String(editVentaOriginal.numero_venta||'---').padStart(3,'0');
   document.getElementById('modalEditarVenta').style.display='flex';
   document.getElementById('editVentaItems').innerHTML='<div style="color:var(--text3);font-size:13px;">Cargando...</div>';
@@ -13063,6 +13136,7 @@ function editVentaAgregarItem(){
 
 async function guardarEdicionVenta(){
   if(!editVentaId||!editVentaOriginal)return;
+  if(editVentaOriginal.estado==='canje'){alert('Un canje no se edita: reviértelo desde Programa de Puntos → Historial. No se guardó ningún cambio.');return;}
   if(editVentaCargaFallida){toast('No se pudo cargar el detalle de esta venta — no se guardó ningún cambio. Cierra y vuelve a abrir la edición.');return;}
   try{
     /* BLOQUE 2.5-A — ANTES de tocar stock, detalle o la venta: lectura fresca de
@@ -13110,20 +13184,10 @@ async function guardarEdicionVenta(){
     var nuevoPts=(nuevoSubtotal>=PUNTOS_MIN&&cw)?Math.floor(nuevoSubtotal/RATIO):0;
     await fetch(SB+'/rest/v1/detalle_ventas?venta_id=eq.'+editVentaId,{method:'DELETE',headers:H});
     var itemsNuevos=editVentaItemsArr.filter(function(it){return !it._deleted;}).map(function(it){
-      return {venta_id:editVentaId,prod_id:it.prod_id,producto_nombre:it.producto_nombre,categoria:it.categoria,cantidad:it.cantidad,precio_unitario:it.precio_unitario,precio_total:it.precio_total,es_unidad:it.es_unidad?true:false,uds_empaque:it.uds_empaque||1};
+      return {venta_id:editVentaId,prod_id:it.prod_id,producto_nombre:it.producto_nombre,categoria:it.categoria,cantidad:it.cantidad,precio_unitario:it.precio_unitario,precio_total:it.precio_total,es_unidad:it.es_unidad?true:false,uds_empaque:it.uds_empaque||1,desc_item:it.desc_item==null?(it._nuevo?0:null):it.desc_item};
     });
     if(itemsNuevos.length) await fetch(SB+'/rest/v1/detalle_ventas',{method:'POST',headers:H,body:JSON.stringify(itemsNuevos)});
     await fetch(SB+'/rest/v1/ventas?id=eq.'+editVentaId,{method:'PATCH',headers:H,body:JSON.stringify({total:nuevoTotal,subtotal:nuevoSubtotal,puntos_ganados:nuevoPts})});
-    var ptsOrig=editVentaOriginal.puntos_ganados||0;
-    var ptsDiff=nuevoPts-ptsOrig;
-    if(ptsDiff!==0&&cw&&editVentaOriginal.id_cliente===CID){
-      var rCli=await fetch(SB+'/rest/v1/puntos_clientes?id_cliente=eq.'+CID+'&wa=eq.'+encodeURIComponent(cw)+'&select=saldo',{headers:{'apikey':SK,'Authorization':'Bearer '+SK}});
-      var cliData=rCli.ok?await rCli.json():[];
-      if(cliData.length){
-        var nuevoSaldo=Math.max(0,(cliData[0].saldo||0)+ptsDiff);
-        await fetch(SB+'/rest/v1/puntos_clientes?id_cliente=eq.'+CID+'&wa=eq.'+encodeURIComponent(cw),{method:'PATCH',headers:H,body:JSON.stringify({saldo:nuevoSaldo})});
-      }
-    }
     var ventaIdx=VENTAS_MES.findIndex(function(v){return v.id===editVentaId;});
     if(ventaIdx>=0){VENTAS_MES[ventaIdx].total=nuevoTotal;VENTAS_MES[ventaIdx].subtotal=nuevoSubtotal;VENTAS_MES[ventaIdx].puntos_ganados=nuevoPts;}
 
@@ -13655,6 +13719,7 @@ function parametrosConvCot(s,pagoInput,cliente){
     pago.abono=ab===''?0:Number(ab);
     if(pago.abono>0){pago.medio_abono=pi.medioAbono||null;if(pi.medioAbono==='transferencia')pago.origen_abono=pi.origenAbono||null;}
   }
+  if(pi.mayorista)pago.mayorista=true;
   return{p_id_licencia:CID,p_cotizacion_id:s.sbId,p_cotizacion_updated_at:s.leido.updated_at,p_pago:pago,
     p_cliente_id:cliente&&cliente.id||null,p_entrega:{direccion:String(s.dir||'').trim(),detalle:String(s.det||'').trim()}};
 }
@@ -13848,6 +13913,7 @@ function renderConvCot(){
     var num=r.venta&&r.venta.numero_venta?' #'+String(r.venta.numero_venta).padStart(3,'0'):'';
     body.innerHTML='<div style="padding:8px 4px;"><div style="font-size:15px;font-weight:800;color:'+col+';">'+tit+num+'</div>'
       +(r.msg?'<div style="font-size:13px;margin-top:8px;">'+escHtmlCot(r.msg)+'</div>':'')
+      +(r.resultado&&r.resultado.puntos_ganados>0?'<div style="font-size:13px;margin-top:8px;color:#B8860B;font-weight:700;">⭐ Puntos de esta venta: '+Number(r.resultado.puntos_ganados).toLocaleString('es-CO')+'</div>':'')
       +'</div>';
     bOk.style.display='none';bCan.textContent='Cerrar';return;
   }
@@ -13906,6 +13972,7 @@ function renderConvCot(){
         +'<div><label style="font-size:11px;color:var(--text3);">Origen (si es transferencia)</label><select id="convOrigenAbono" onchange="convCotCambio()" style="'+_estiloInpConv+'">'+opcionesOrigenConvCot(pi.origenAbono)+'</select></div>'
         +'</div>';
     }
+    h+='<label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:10px;cursor:pointer;"><input type="checkbox" id="convMayorista" onchange="convCotCambio()"'+(pi.mayorista?' checked':'')+'/> Cliente mayorista (no acumula puntos)</label>';
     h+='<div id="convCotResumenPago" style="margin-top:10px;"></div>';
   }
   body.innerHTML=h;
@@ -13933,6 +14000,7 @@ function convCotLeerForm(){
   if((v=g('convAbono'))!==null)pi.abono=v;
   if((v=g('convMedioAbono'))!==null)pi.medioAbono=v;
   if((v=g('convOrigenAbono'))!==null)pi.origenAbono=v;
+  var may=document.getElementById('convMayorista');if(may)pi.mayorista=!!may.checked;
 }
 function convCotOcultarErrores(){var e=document.getElementById('convCotErrores');if(e){e.style.display='none';e.innerHTML='';}}
 function convCotTipoPago(t){var s=_convCot;if(!s||s.fase!=='resumen')return;convCotLeerForm();convCotOcultarErrores();s.pagoInput.tipo=t;s.contadoConfirmado=false;renderConvCot();}

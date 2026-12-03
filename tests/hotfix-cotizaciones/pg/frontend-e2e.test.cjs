@@ -159,6 +159,12 @@ test('clave reutilizada con otro pago: rechazo CV020', { skip: SKIP }, async () 
   assert.equal(r.estado, 'rechazada'); assert.equal(r.codigo, 'CV020');
 });
 test('sin la función instalada: se informa y no se escribe nada', { skip: SKIP }, async () => {
+  if (uno(`SELECT to_regclass('public.puntos_programa') IS NOT NULL`) === 't') {
+    /* Con Puntos 30 dias instalado, retirar la funcion por debajo se RECHAZA entero (dependen permisos de su rol) y la conversion sigue disponible. */
+    const estado = () => uno(`SELECT md5(prosrc)||proowner::regrole::text||has_function_privilege('anon',oid,'EXECUTE') FROM pg_proc WHERE proname='convertir_cotizacion_atomica'`) + uno(`SELECT count(*) FROM pg_policies WHERE policyname LIKE 'cotconv%'`), antes = estado();
+    const r = pg.archivoSeguro(path.join(RAIZ, 'HOTFIX_COT_CONVERSION_ATOMICA_REVERTIR.sql')); assert.equal(r.ok, false); assert.equal(r.codigo, '2BP01', r.err); assert.equal(estado(), antes);
+    const ctx = contexto(); assert.equal((await ctx.llamarConversionAtomicaCot(await preparar(ctx, COT, { tipo: 'efectivo' }))).estado, 'completada'); assert.equal(uno('SELECT count(*) FROM ventas'), '1'); return;
+  }
   pg.archivo(path.join(RAIZ, 'HOTFIX_COT_CONVERSION_ATOMICA_REVERTIR.sql'));
   try {
     const ctx = contexto();
@@ -186,9 +192,11 @@ test('operación cuya venta se eliminó: el dashboard informa que ya estaba regi
   const p = await preparar(ctx, COT, { tipo: 'efectivo' });
   const r1 = await ctx.llamarConversionAtomicaCot(p);
   assert.equal(r1.estado, 'completada', r1.msg);
-  /* eliminarVenta() del dashboard: desvincula, borra detalle y venta, restaura stock */
+  /* Con Puntos 30 dias activo, escribir "stock" sin "uds_sueltas" (solo lo hacian el canje y la reversa antiguos) se rechaza sin efecto. */
+  if (uno(`SELECT to_regclass('public.puntos_programa') IS NOT NULL`) === 't') { const s = uno(`SELECT stock FROM inventario WHERE id='ron'`), x = pg.sql(`UPDATE inventario SET stock=5 WHERE id='ron'`, { rol: 'anon' }); assert.equal(x.codigo, 'PU090'); assert.equal(uno(`SELECT stock FROM inventario WHERE id='ron'`), s); }
+  /* eliminarVenta() del dashboard: desvincula, borra detalle y venta, restaura stock (el ajuste atomico real escribe SIEMPRE las dos columnas) */
   assert.ok(pg.sql(`UPDATE cotizaciones SET venta_id=NULL, updated_at=now() WHERE id='${COT}'; DELETE FROM detalle_ventas; DELETE FROM ventas;
-                    UPDATE inventario SET stock=10, uds_sueltas=2 WHERE id='cerveza6'; UPDATE inventario SET stock=5 WHERE id='ron';`, { rol: 'anon' }).ok);
+                    UPDATE inventario SET stock=10, uds_sueltas=2 WHERE id='cerveza6'; UPDATE inventario SET stock=5, uds_sueltas=0 WHERE id='ron';`, { rol: 'anon' }).ok);
   const antes = uno(`SELECT md5(string_agg(x::text,'|' ORDER BY x::text)) FROM (SELECT ventas::text x FROM ventas UNION ALL SELECT inventario::text FROM inventario) z`);
   const r2 = await ctx.llamarConversionAtomicaCot(p);
   assert.equal(r2.estado, 'rechazada'); assert.equal(r2.codigo, 'CV022'); assert.match(r2.msg, /su venta fue eliminada/);

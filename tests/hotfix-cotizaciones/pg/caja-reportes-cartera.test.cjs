@@ -18,6 +18,8 @@ const CONV = [
 ].join('\n');
 const CAJA = entre('var DESTINO_FINANCIERO_POR_MEDIO', '\nfunction renderCajaBtn');
 const CARTERA = entre('var CARTERA_SB = [];', '/* Lectura FRESCA desde Supabase de cartera + venta + TODOS sus abonos.');
+/* El dia del negocio lo calcula la funcion REAL del dashboard (America/Bogota), no la fecha UTC del equipo. */
+const fechaBogotaYMD = vm.runInNewContext('(' + entre('function fechaBogotaYMD(d){', '\nfunction setVenPeriod') + ')', { Intl, Date });
 
 const ANA = '11111111-1111-4111-8111-111111111111', VER = '2026-11-16T10:00:00.123456+00:00';
 const cot = (n, items, total) => `('c0c0c0c0-0000-4000-8000-00000000000${n}','lacava',${n},${n},'Ana Pérez','3001112233','aprobada','${items}',${total},now(),'${VER}')`;
@@ -116,9 +118,15 @@ test('CARTERA: un abono posterior sobre la cartera creada por la conversion se a
   assert.equal(cc.efectivoEsperado, 160000 + 40000); assert.equal(cc.bancoEsperado, 80000 + 50000); assert.equal(cc.carteraPendiente, 160000 + 150000);
 });
 
+test('REPORTE DE VENTAS: el día del reporte es el de Bogotá, también cuando en UTC ya es el día siguiente', () => {
+  assert.equal(fechaBogotaYMD(new Date('2026-12-03T00:00:00Z')), '2026-12-02', '19:00 en Bogotá');
+  assert.equal(fechaBogotaYMD(new Date('2026-12-03T04:59:59Z')), '2026-12-02', '23:59:59 en Bogotá');
+  assert.equal(fechaBogotaYMD(new Date('2026-12-03T05:00:00Z')), '2026-12-03', 'medianoche en Bogotá');
+});
+
 test('REPORTE DE VENTAS: las columnas que consume existen y los agregados salen bien', { skip: SKIP }, async () => {
   const ctx = contexto();
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = fechaBogotaYMD(new Date());
   /* misma consulta que el reporte de ventas del dashboard (linea "repVentasContent") */
   const r = await ctx.fetch(ctx.SB + '/rest/v1/ventas?id_cliente=eq.lacava&created_at=gte.' + hoy + 'T00:00:00-05:00&created_at=lte.' + hoy + 'T23:59:59-05:00&select=id,total,metodo_pago,created_at,cliente_nombre,estado,numero_venta&order=created_at.asc&limit=1000');
   assert.equal(r.status, 200);

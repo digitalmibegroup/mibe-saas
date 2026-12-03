@@ -132,10 +132,10 @@ test('alta de cliente: respuesta perdida se informa como incierta y el reintento
 test('POS: el alta de cliente nuevo desde una venta ya no envía es_mayorista', async () => {
   const base = crearBase(semilla()); const ctx = contexto(base);
   ctx.document = { getElementById() { return { checked: true }; }, addEventListener() {} };
-  await ctx.upsertCli('Cliente POS', '3140000000', 'Dir', 'Det', 50000, 10, null);
+  await ctx.upsertCli('Cliente POS', '3140000000', 'Dir', 'Det', 50000, null);
   const nuevo = base.T.clientes_frecuentes.find(c => c.whatsapp === '3140000000');
   assert.ok(nuevo, 'el cliente se creó');
-  assert.equal(nuevo.puntos, 10); assert.equal(nuevo.num_pedidos, 1);
+  assert.equal(nuevo.puntos, 0, 'PUNTOS 30D: la ficha ya no lleva contador de puntos'); assert.equal(nuevo.num_pedidos, 1);
 });
 
 /* ============ 2. RESOLUCION DEL CLIENTE / DIRECCION ============ */

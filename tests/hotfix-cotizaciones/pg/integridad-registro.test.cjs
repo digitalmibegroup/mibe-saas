@@ -23,7 +23,47 @@ const registro = () => fila(`SELECT op_clave, cotizacion_id, venta_id FROM cotiz
 const instalada = () => uno(`SELECT count(*) FROM pg_proc WHERE proname='convertir_cotizacion_atomica'`) === '1';
 const CREDITO = { tipo: 'credito', plazo: 30, abono: 35000, medio_abono: 'efectivo' };
 
-before(() => { if (SKIP) return; pg = iniciar(); prepararBase(pg); assert.ok(pg.sql(FALLAS).ok); });
+/* Con Puntos 30 dias instalado (precarga con-puntos-activos), Puntos depende del rol del hotfix y retirar el hotfix DEBE rechazarse
+   entero. Sin Puntos se mantienen las expectativas originales. */
+const CON_PUNTOS = process.env.LACAVA_CON_PUNTOS === '1';
+before(() => {
+  if (SKIP) return; pg = iniciar(); prepararBase(pg); assert.ok(pg.sql(FALLAS).ok);
+  assert.equal(uno(`SELECT to_regprocedure('public.puntos__acreditar(text,uuid,text,text)') IS NOT NULL`), CON_PUNTOS ? 't' : 'f', 'la base no coincide con el modo declarado');
+});
+
+/* Funciones (definicion, dueño y permisos), tablas, columnas y esquema, politicas, disparadores, roles y TODOS los datos. */
+function estadoCompleto() {
+  const partes = {
+    funciones: uno(`SELECT string_agg(p.oid::regprocedure::text || ' ' || md5(pg_get_functiondef(p.oid)) || ' ' || pg_get_userbyid(p.proowner) || ' ' || COALESCE(p.proacl::text,''), E'\\n' ORDER BY p.oid::regprocedure::text) FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.prokind IN ('f','p')`),
+    relaciones: uno(`SELECT string_agg(c.relname || ' ' || c.relkind || ' ' || pg_get_userbyid(c.relowner) || ' ' || c.relrowsecurity || ' ' || COALESCE(c.relacl::text,''), E'\\n' ORDER BY c.relname) FROM pg_class c WHERE c.relnamespace='public'::regnamespace`),
+    columnas: uno(`SELECT COALESCE(string_agg(c.relname || '.' || a.attname || ' ' || a.attacl::text, E'\\n' ORDER BY c.relname, a.attname),'') FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relnamespace='public'::regnamespace AND a.attacl IS NOT NULL`),
+    esquema: uno(`SELECT COALESCE(nspacl::text,'') FROM pg_namespace WHERE nspname='public'`),
+    politicas: uno(`SELECT string_agg(row_to_json(p)::text, E'\\n' ORDER BY tablename, policyname) FROM pg_policies p`),
+    disparadores: uno(`SELECT COALESCE(string_agg(pg_get_triggerdef(oid) || ' ' || tgenabled, E'\\n' ORDER BY tgrelid::regclass::text, tgname),'') FROM pg_trigger WHERE NOT tgisinternal`),
+    roles: uno(`SELECT string_agg(rolname || ' ' || rolbypassrls || rolcanlogin, ',' ORDER BY rolname) FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%'`),
+    membresias: uno(`SELECT COALESCE(string_agg(pg_get_userbyid(roleid) || '>' || pg_get_userbyid(member) || ' ' || admin_option, ',' ORDER BY pg_get_userbyid(roleid), pg_get_userbyid(member)),'') FROM pg_auth_members`)
+  };
+  for (const t of uno(`SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_tables WHERE schemaname='public'`).split(',')) {
+    partes['datos ' + t] = uno(`SELECT md5(COALESCE(string_agg(r::text, '|' ORDER BY r::text), '')) FROM (SELECT row_to_json(x) r FROM public.${t} x) z`);
+  }
+  return partes;
+}
+/* Retirar el hotfix con Puntos instalado: rechazo por la dependencia y NADA cambia. */
+function reversionRechazadaPorPuntos() {
+  const antes = estadoCompleto();
+  assert.ok(Object.keys(antes).includes('datos puntos_clientes') && /puntos__acreditar/.test(antes.funciones));
+  const r = pg.archivoSeguro(REVERTIR);
+  assert.equal(r.ok, false); assert.equal(r.codigo, '2BP01', r.err);
+  assert.match(r.err, /cotconv_ejecutor/); assert.match(r.err, /puntos__acreditar/);
+  assert.deepEqual(estadoCompleto(), antes, 'el rechazo no es atómico');
+}
+/* Con Puntos tampoco se puede reinstalar encima: se rechaza en el prechequeo sin cambiar nada. */
+function instalacionRechazadaSinCambios() {
+  const antes = estadoCompleto();
+  const r = pg.archivoSeguro(INSTALAR);
+  assert.equal(r.ok, false); assert.match(r.err, /PRECHEQUEO: el rol cotconv_ejecutor ya existe/);
+  assert.deepEqual(estadoCompleto(), antes);
+}
 after(() => { if (pg) pg.detener(); });
 beforeEach(() => {
   if (!pg) return;
@@ -165,7 +205,8 @@ function permisosAnonIntactos() {
   assert.equal(uno(`SELECT count(*) FROM pg_policies WHERE policyname LIKE 'anon\\_all\\_%'`), '7');
   for (const t of NEGOCIO) assert.equal(uno(`SELECT has_table_privilege('anon','public.${t}','SELECT,INSERT,UPDATE,DELETE')`), 't', t);
 }
-test('reversión ANTES de operar: retira todo (funciones, rol, políticas y registro) sin tocar el negocio', { skip: SKIP }, () => {
+test('reversión ANTES de operar: retira todo (funciones, rol, políticas y registro) sin tocar el negocio' + (CON_PUNTOS ? ' [con Puntos: rechazo atómico]' : ''), { skip: SKIP }, () => {
+  if (CON_PUNTOS) { reversionRechazadaPorPuntos(); assert.equal(instalada(), true); const r = convertir({}); assert.ok(r.ok, r.err); return; }
   const antes = huellaNegocio();
   const r = pg.archivoSeguro(REVERTIR); assert.ok(r.ok, r.err);
   assert.match(r.err, /el registro estaba vacio y se elimino/);
@@ -178,9 +219,15 @@ test('reversión ANTES de operar: retira todo (funciones, rol, políticas y regi
   const v = pg.archivoSeguro(VERIFICAR); assert.ok(v.ok, v.err);
   assert.match(v.out, /RESULTADO\|NO_INSTALADO/); assert.doesNotMatch(v.out, /^ERROR\|/m);
 });
-test('reversión DESPUÉS de operar: conserva el registro y su protección; reinstalar recupera los reintentos', { skip: SKIP }, () => {
+test('reversión DESPUÉS de operar: conserva el registro y su protección; reinstalar recupera los reintentos' + (CON_PUNTOS ? ' [con Puntos: rechazo atómico]' : ''), { skip: SKIP }, () => {
   const k = clave(), args = { clave: k, pago: CREDITO };
   const r1 = convertir(args); assert.ok(r1.ok, r1.err);
+  if (CON_PUNTOS) {
+    reversionRechazadaPorPuntos(); instalacionRechazadaSinCambios();
+    const antes = estadoCompleto(), r = convertir(args); assert.ok(r.ok, r.err);
+    assert.equal(r.json.repetida, true); assert.equal(r.json.venta_id, r1.json.venta_id);
+    assert.deepEqual(estadoCompleto(), antes); assert.equal(registro().length, 1); assert.equal(pool('cerveza6'), 53); return;
+  }
   const antes = huellaNegocio();
   const rev = pg.archivoSeguro(REVERTIR); assert.ok(rev.ok, rev.err);
   assert.match(rev.err, /se CONSERVO public\.cotizacion_conversiones con 1 operacion/);
@@ -202,16 +249,22 @@ test('reversión DESPUÉS de operar: conserva el registro y su protección; rein
   assert.equal(r2.json.repetida, true); assert.equal(r2.json.venta_id, r1.json.venta_id);
   assert.equal(huellaNegocio(), antes2); assert.equal(registro().length, 1); assert.equal(pool('cerveza6'), 53);
 });
-test('reversión con una venta ya eliminada: el registro sobrevive y tras reinstalar el reintento sigue siendo CV022', { skip: SKIP }, () => {
+test('reversión con una venta ya eliminada: el registro sobrevive y tras reinstalar el reintento sigue siendo CV022' + (CON_PUNTOS ? ' [con Puntos: rechazo atómico]' : ''), { skip: SKIP }, () => {
   const k = clave();
   const r1 = convertir({ clave: k }); assert.ok(r1.ok);
   eliminarVentaFlujoNormal(r1.json.venta_id);
+  if (CON_PUNTOS) {
+    reversionRechazadaPorPuntos(); assert.equal(registro().length, 1);
+    const antes = estadoCompleto(); assert.equal(convertir({ clave: k }).codigo, 'CV022'); assert.deepEqual(estadoCompleto(), antes); return;
+  }
   assert.ok(pg.archivoSeguro(REVERTIR).ok); assert.equal(registro().length, 1);
   assert.ok(pg.archivoSeguro(INSTALAR).ok); assert.ok(pg.sql(FALLAS).ok);
   const antes = huellaNegocio();
   assert.equal(convertir({ clave: k }).codigo, 'CV022'); assert.equal(huellaNegocio(), antes);
 });
-test('la instalación es todo o nada: un fallo a mitad no deja rol, políticas ni funciones', { skip: SKIP }, () => {
+test('la instalación es todo o nada: un fallo a mitad no deja rol, políticas ni funciones' + (CON_PUNTOS ? ' [con Puntos: rechazo atómico]' : ''), { skip: SKIP }, () => {
+  /* Con Puntos el fallo a mitad del instalador no es alcanzable (no se puede retirar antes); se cubre sin Puntos. */
+  if (CON_PUNTOS) { reversionRechazadaPorPuntos(); instalacionRechazadaSinCambios(); return; }
   assert.ok(pg.archivoSeguro(REVERTIR).ok);
   /* una política con el mismo nombre hace fallar el script DESPUÉS de crear rol y tabla */
   assert.ok(pg.sql(`CREATE POLICY cotconv_sel_ventas ON public.ventas FOR SELECT TO anon USING (true)`, { rol: 'supa_postgres' }).ok);
@@ -223,7 +276,9 @@ test('la instalación es todo o nada: un fallo a mitad no deja rol, políticas n
   assert.equal(uno(`SELECT count(*) FROM pg_policies WHERE policyname LIKE 'cotconv\\_%' AND policyname <> 'cotconv_sel_ventas'`), '0');
   pg.sql(`DROP POLICY cotconv_sel_ventas ON public.ventas`, { rol: 'supa_postgres' });
 });
-test('el prechequeo rechaza una instalación previa o un registro con otra estructura', { skip: SKIP }, () => {
+test('el prechequeo rechaza una instalación previa o un registro con otra estructura' + (CON_PUNTOS ? ' [con Puntos: rechazo atómico]' : ''), { skip: SKIP }, () => {
+  /* Con Puntos la rama «otra estructura» no es alcanzable (el registro no se puede retirar); se cubre sin Puntos. */
+  if (CON_PUNTOS) { instalacionRechazadaSinCambios(); reversionRechazadaPorPuntos(); return; }
   const dos = pg.archivoSeguro(INSTALAR);
   assert.equal(dos.ok, false); assert.match(dos.err, /PRECHEQUEO: el rol cotconv_ejecutor ya existe/);
   assert.ok(pg.archivoSeguro(REVERTIR).ok);
@@ -232,6 +287,21 @@ test('el prechequeo rechaza una instalación previa o un registro con otra estru
   assert.equal(otra.ok, false); assert.match(otra.err, /existe con otra estructura/);
   assert.equal(uno(`SELECT count(*) FROM pg_roles WHERE rolname='cotconv_ejecutor'`), '0');
 });
+if (CON_PUNTOS) {
+  test('con Puntos: el hotfix solo se puede retirar después de retirar Puntos (primero el corte, luego la estructura)', { skip: SKIP }, () => {
+    /* Va en una base aparte: retira Puntos y el hotfix, y no debe afectar a las demas pruebas. */
+    const aparte = iniciar();
+    try {
+      prepararBase(aparte);
+      assert.equal(aparte.archivoSeguro(REVERTIR).codigo, '2BP01');
+      assert.equal(aparte.archivoSeguro(path.join(RAIZ, 'PUNTOS_30D_REVERTIR.sql')).ok, false, 'con el corte activo no se retira Puntos');
+      aparte.archivo(path.join(RAIZ, 'PUNTOS_30D_REVERTIR_CORTE.sql'));
+      aparte.archivo(path.join(RAIZ, 'PUNTOS_30D_REVERTIR.sql'));
+      const r = aparte.archivoSeguro(REVERTIR); assert.ok(r.ok, r.err);
+      assert.equal(aparte.sql(`SELECT count(*) FROM pg_roles WHERE rolname IN ('cotconv_ejecutor','puntos_ejecutor')`).out, '0');
+    } finally { aparte.detener(); }
+  });
+}
 test('verificación de solo lectura: instalada no reporta errores y no cambia nada', { skip: SKIP }, () => {
   assert.ok(convertir({}).ok);
   const antes = huellaNegocio() + registro().length;
