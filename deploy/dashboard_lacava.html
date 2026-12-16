@@ -2763,7 +2763,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 var SB='https://egjlrcokerffuoqwbxlh.supabase.co';
 var SK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVnamxyY29rZXJmZnVvcXdieGxoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3OTMzMjcsImV4cCI6MjA5MjM2OTMyN30.XpOcqMBKFSv3-mYmM-uvQSU12VZppqNfmShEhihwD9c';
 var CID='lacava';
-var CAVA_WA='3001785744'; /* WhatsApp oficial La Cava Licorera */
+var CAVA_WA='573205566145'; /* WhatsApp oficial La Cava Licorera, para enlaces wa.me (incluye el 57) */
+var CAVA_WA_VISIBLE='+57 320 556 6145'; /* el mismo numero, como se muestra en los documentos */
 var H={'apikey':SK,'Authorization':'Bearer '+SK,'Content-Type':'application/json','Prefer':'return=representation'};
 /* ---- PROGRAMA DE PUNTOS (configuracion) ---- */
 var PUNTOS_RATIO=800;       /* COP por cada punto ganado (compra $800 = 1 pto) */
@@ -3159,7 +3160,7 @@ async function ejecutarImportGS(){
    Reglas: nunca se recarga solo; el boton "Actualizar" es la unica forma; se bloquea mientras hay una operacion en curso
    (completa, tambien entre peticiones); se advierte si hay datos sin guardar; otras pestanas no se recargan;
    no se avisa en la primera instalacion ni sin conexion. */
-var APP_BUILD='4cfb12d5c6ed';
+var APP_BUILD='a71a7b925652';
 (function(){
   if(!('serviceWorker' in navigator))return;
   var sw=navigator.serviceWorker;
@@ -4680,7 +4681,7 @@ function _construirPDFFactura(venta,detalle,cartera,abonos,cotizacion,clienteWa)
   doc.text('Sistema de ventas',M,y+5);
   if(typeof CAVA_WA!=='undefined'&&CAVA_WA){
     setC(TXT2);doc.setFontSize(9);
-    doc.text('WhatsApp '+CAVA_WA,M+CW,y-2,{align:'right'});
+    doc.text('WhatsApp '+CAVA_WA_VISIBLE,M+CW,y-2,{align:'right'});
   }
 
   y+=10;
@@ -4872,7 +4873,7 @@ function _construirPDFFactura(venta,detalle,cartera,abonos,cotizacion,clienteWa)
   doc.text('Gracias por tu compra en La Cava Licorera.',M+CW/2,y,{align:'center'});
   y+=5;
   setC(TXT2);doc.setFont('helvetica','normal');doc.setFontSize(8.5);
-  if(typeof CAVA_WA!=='undefined'&&CAVA_WA) doc.text('WhatsApp '+CAVA_WA,M+CW/2,y,{align:'center'});
+  if(typeof CAVA_WA!=='undefined'&&CAVA_WA) doc.text('WhatsApp '+CAVA_WA_VISIBLE,M+CW/2,y,{align:'center'});
 
   y+=10;
   setC(TXT3);doc.setFont('helvetica','normal');doc.setFontSize(7);
@@ -14634,7 +14635,7 @@ function _construirPDFComprobanteAbono(cartera,abono,abonadoAntes,totalAbonadoHa
   doc.text('Sistema de ventas',M,y+5);
   if(typeof CAVA_WA!=='undefined'&&CAVA_WA){
     setC(TXT2);doc.setFontSize(9);
-    doc.text('WhatsApp '+CAVA_WA,M+CW,y-2,{align:'right'});
+    doc.text('WhatsApp '+CAVA_WA_VISIBLE,M+CW,y-2,{align:'right'});
   }
 
   y+=10;
@@ -14727,7 +14728,7 @@ function _construirPDFComprobanteAbono(cartera,abono,abonadoAntes,totalAbonadoHa
   doc.text('Gracias por tu pago en La Cava Licorera.',M+CW/2,y,{align:'center'});
   y+=5;
   setC(TXT2);doc.setFont('helvetica','normal');doc.setFontSize(8.5);
-  if(typeof CAVA_WA!=='undefined'&&CAVA_WA) doc.text('WhatsApp '+CAVA_WA,M+CW/2,y,{align:'center'});
+  if(typeof CAVA_WA!=='undefined'&&CAVA_WA) doc.text('WhatsApp '+CAVA_WA_VISIBLE,M+CW/2,y,{align:'center'});
 
   y+=10;
   setC(TXT3);doc.setFont('helvetica','normal');doc.setFontSize(7);
