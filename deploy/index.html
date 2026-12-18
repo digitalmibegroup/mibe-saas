@@ -574,6 +574,130 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
   .pos-items{flex:0 1 auto;max-height:38vh;}
 }
 
+/* === POS — CARRITO REORGANIZADO (tablet primero) ===
+   UNA sola columna y UNA sola zona de desplazamiento (.pos-cuerpo), en todos los tamanos.
+   Expandir/contraer cambia solo la anchura: 400 px contraido, 480 px expandido. */
+.pos-r{width:400px;}
+.pos-r.cart-exp{width:480px;}
+@media(max-width:900px){.pos-r,.pos-r.cart-exp{width:400px;}}
+@media(max-width:768px){.pos-r,.pos-r.cart-exp{width:min(400px,55vw);}}
+/* Catalogo: columnas segun su ancho real, para que nombres y precios no se corten */
+.pos-l{container:poscat/inline-size;}
+@container poscat (max-width:560px){#vPOS .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@container poscat (min-width:561px) and (max-width:780px){#vPOS .pgrid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+
+.pos-cuerpo{flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow-y:scroll;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;}
+.pos-cuerpo>*{flex-shrink:0;}
+.pos-cuerpo::-webkit-scrollbar{width:12px;}
+.pos-cuerpo::-webkit-scrollbar-track{background:var(--bg);}
+.pos-cuerpo::-webkit-scrollbar-thumb{background:var(--border2);border-radius:8px;border:2px solid var(--bg);min-height:48px;}
+.pos-cuerpo .pos-s{padding:10px 14px 12px;}
+.pos-cuerpo .pos-items{flex:0 0 auto;min-height:0;overflow:visible;}
+.pos-cuerpo .pos-empty{height:auto;padding:36px 0;}
+.pos-cuerpo .pos-foot{padding:12px 14px 16px;display:flex;flex-direction:column;gap:10px;}
+
+/* Cliente */
+.cli-busca{display:flex;gap:8px;align-items:stretch;}
+.cli-busca .cli-sw{flex:1;min-width:0;margin:0;}
+.pos-cuerpo .pos-s{container:poscli/inline-size;}
+.cli-busca .cli-sw input{height:48px;font-size:16px;padding:0 10px 0 34px;border-radius:10px;}
+.cli-busca .cli-sw input::placeholder{font-size:14px;}
+.cli-busca .cli-si{left:12px;font-size:15px;}
+.cli-add{flex-shrink:0;min-height:48px;padding:0 14px;border:1.5px solid var(--gold-b);background:var(--gold-s);color:var(--gold);border-radius:10px;font-family:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;}
+.cli-add span{font-size:16px;margin-right:2px;}
+/* Columna estrecha: el boton pasa a dos lineas para que la barra conserve su texto completo */
+@container poscli (max-width:460px){.cli-add{width:74px;padding:0 6px;white-space:normal;line-height:1.15;font-size:12px;text-align:center;}.cli-add span{display:none;}.cli-busca .cli-si{display:none;}.cli-busca .cli-sw input{padding:0 4px 0 10px;}}
+.cli-busca .cli-drop{max-height:min(300px,45vh);}
+.cli-busca .cdi{padding:12px 14px;min-height:48px;box-sizing:border-box;font-size:14px;}
+.pos-s .cli-tag{min-height:56px;box-sizing:border-box;padding:6px 6px 6px 12px;gap:6px;}
+.cli-tag-txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25;}
+.cli-tag-txt #cliTN{font-size:14px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.cli-tag-sub{font-size:12px;font-weight:500;color:var(--text2);}
+.cli-tag-sub:empty{display:none;}
+.cli-tag-btn{min-height:44px;padding:0 14px;border:1.5px solid var(--green-b);background:#fff;color:var(--green);border-radius:8px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;flex-shrink:0;}
+.pos-s .cli-tx{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:none;background:none;font-size:22px;border-radius:8px;cursor:pointer;flex-shrink:0;margin:0;}
+.may-row{display:flex;align-items:center;gap:10px;margin-top:6px;}
+.may-sw{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;user-select:none;flex:1;font-size:13px;font-weight:600;color:var(--text2);}
+.may-sw input{position:absolute;opacity:0;width:1px;height:1px;margin:0;}
+.may-pista{position:relative;width:44px;height:26px;border-radius:13px;background:var(--border2);transition:background .15s;flex-shrink:0;}
+.may-pista::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s;}
+.may-sw input:checked + .may-pista{background:#7c3aed;}
+.may-sw input:checked + .may-pista::after{transform:translateX(18px);}
+.may-sw input:focus-visible + .may-pista{outline:2px solid #7c3aed;outline-offset:2px;}
+.may-badge{background:#7c3aed;color:#fff;padding:4px 9px;border-radius:6px;font-size:10px;font-weight:800;letter-spacing:.5px;}
+.pos-s .cli-pts{font-size:12px;margin-top:6px;}
+
+/* Cobro */
+.cobro-extra{display:flex;flex-direction:column;gap:10px;}
+.cobro-campo{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.cobro-lbl{font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;display:flex;align-items:center;gap:8px;min-height:20px;}
+.bolsa-lbl{cursor:pointer;}
+.bolsa-lbl input{width:22px;height:22px;margin:0;cursor:pointer;accent-color:var(--accent);}
+.pos-foot .dom-inp{flex:none;width:100%;height:44px;box-sizing:border-box;font-size:16px;}
+.pos-foot .dom-badge{margin:-4px 0 0;min-height:0;}
+.pos-foot .dom-badge:empty{display:none;}
+.pos-foot .tot-row{margin:0;padding:12px 14px;flex-wrap:wrap;gap:2px 12px;}
+.pos-foot .tot-lbl{font-size:13px;font-weight:700;color:var(--text2);}
+.pos-foot .tot-pts{font-size:11px;}
+.pos-foot .tot-val{font-size:32px;line-height:1.1;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.5px;}
+.desc-tog{min-height:44px;width:100%;border:1.5px dashed var(--gold-b);background:#fff;color:var(--gold);border-radius:10px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+.desc-caja{padding:10px 12px;background:var(--gold-s);border:1.5px solid var(--gold-b);border-radius:10px;}
+.desc-tit{font-size:11px;font-weight:700;color:var(--gold);text-transform:uppercase;margin-bottom:8px;}
+.desc-fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.desc-tipo{width:44px;height:44px;border:1.5px solid;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;flex-shrink:0;}
+#descInput{flex:1;min-width:90px;height:44px;box-sizing:border-box;border:1.5px solid var(--gold-b);border-radius:10px;padding:0 12px;font-size:16px;font-family:inherit;outline:none;}
+#descPreview{font-size:13px;color:var(--gold);font-weight:700;white-space:nowrap;}
+#descPreview:empty{display:none;}
+.pos-foot .pago-g{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;}
+.pos-foot .po{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;background:#fff;font-family:inherit;border-radius:10px;color:inherit;}
+.pos-foot .po-ic{margin:0;font-size:18px;}
+.pos-foot .po-lbl{font-size:12px;line-height:1.15;}
+.cred-res{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;background:#FFF8E1;border:1.5px solid #fcd34d;border-radius:10px;}
+.cred-res-txt{flex:1;min-width:0;font-size:12px;color:var(--text2);line-height:1.4;}
+.cred-res-txt strong{color:var(--text);}
+.cred-res-btn{min-height:44px;padding:0 14px;border:1.5px solid #fcd34d;background:#fff;color:#B8860B;border-radius:8px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;flex-shrink:0;}
+#cambioWrap{padding:10px 12px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:10px;}
+#efectivoRecibido{width:100%;height:48px;box-sizing:border-box;border:1.5px solid var(--border);border-radius:10px;padding:0 12px;font-size:18px;font-family:inherit;outline:none;margin-top:4px;}
+.pos-foot .btn-reg{min-height:52px;padding:0 14px;font-size:16px;}
+.btn-esp{min-height:48px;width:100%;background:#fff;color:var(--text2);border:1.5px solid var(--border);border-radius:var(--r);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;}
+.pos-foot #ventasEsperaWrap{margin:0!important;}
+.acc-sec{display:flex;flex-direction:column;gap:8px;}
+.acc-sec .btn-clr,.acc-sec .btn-hist{min-height:44px;margin:0;padding:0 8px;border:1.5px solid var(--border);border-radius:10px;background:#fff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+.acc-sec .btn-clr{color:var(--text3);}
+.acc-sec .btn-hist{color:var(--blue);}
+
+/* Ventanas que se ajustan al espacio visible (teclado en pantalla: visualViewport -> --vvh / --vvt) */
+.lc-vv-ov{top:var(--vvt,0px)!important;bottom:auto!important;height:var(--vvh,100vh)!important;padding:12px!important;box-sizing:border-box;}
+.lc-vv-caja{max-height:100%!important;overflow-y:auto!important;overscroll-behavior:contain;box-sizing:border-box;padding-bottom:0!important;}
+.lc-vv-caja input{font-size:16px!important;}
+.lc-vv-acc{position:sticky;bottom:0;background:#fff;padding-top:10px;padding-bottom:16px;z-index:1;}
+.cred-caja{background:#fff;border-radius:18px;max-width:460px;width:100%;padding:20px 20px 16px;animation:popIn .3s cubic-bezier(.34,1.56,.64,1);}
+.cred-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;font-size:17px;font-weight:800;}
+.cred-x{width:44px;height:44px;border:none;background:none;font-size:24px;color:var(--text3);cursor:pointer;border-radius:8px;}
+.cred-tot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;font-size:13px;color:var(--text2);font-weight:600;}
+.cred-tot strong{font-size:24px;color:var(--text);font-variant-numeric:tabular-nums;}
+.cred-lbl{display:block;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;margin:10px 0 4px;}
+.cred-ayuda{font-size:12px;color:var(--text3);margin:-2px 0 6px;}
+.cred-inp{width:100%;height:48px;box-sizing:border-box;border:1.5px solid var(--border);border-radius:10px;padding:0 12px;font-family:inherit;outline:none;}
+.cred-inp:focus{border-color:var(--accent-b);}
+.cred-sum{font-size:13px;font-weight:600;color:var(--text2);margin-top:8px;}
+.cred-medios{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.cred-op{min-height:48px;border:1.5px solid var(--border);border-radius:10px;background:#fff;font-family:inherit;font-size:14px;font-weight:600;color:var(--text2);cursor:pointer;}
+.cred-op.on{border-color:var(--accent);background:var(--accent-s);color:var(--accent);}
+.cred-origenes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+.cred-origenes .cred-op{font-size:13px;}
+.cred-err{margin-top:10px;padding:8px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;font-size:13px;font-weight:600;}
+.cred-acc{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:14px;}
+.cred-cancel,.cred-ok{min-height:48px;border-radius:10px;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;}
+.cred-cancel{background:var(--bg);border:1.5px solid var(--border);color:var(--text2);}
+.cred-ok{background:var(--accent);border:none;color:#fff;}
+
+/* Telefono: el carrito va debajo de los productos con su altura natural (sin cambios de comportamiento) */
+@media(max-width:600px){
+  .pos-r,.pos-r.cart-exp{width:100%;}
+  .pos-cuerpo{flex:none;overflow:visible;}
+}
+
 /* PROGRAMA DE PUNTOS */
 #vPuntos{flex-direction:column;flex:1;overflow:hidden;}
 .pts-hdr{background:#fff;border-bottom:1px solid var(--border);padding:0 12px;display:flex;align-items:center;flex-shrink:0;overflow-x:auto;scrollbar-width:none;}
@@ -865,73 +989,80 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
             <span id="lblExpandCart">Expandir</span>
           </button>
         </div>
+        <div class="pos-cuerpo">
         <div class="pos-s">
           <div class="pos-lbl">Cliente</div>
-          <div id="cliTag" style="display:none;" class="cli-tag"><span id="cliTN" style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;"></span><span class="cli-tx" onclick="clearCli()">&#215;</span></div>
           <div id="cliForm">
-            <div class="cli-sw" style="margin-bottom:5px;"><span class="cli-si">&#128100;</span><input type="text" id="cliN" placeholder="Nombre o WhatsApp..." oninput="searchCli()" autocomplete="off" style="padding:6px 10px 6px 28px;font-size:12px;"/><div class="cli-drop" id="cliDrop" style="display:none;"></div></div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
-              <input class="cli-wa" type="tel" id="cliW" placeholder="WhatsApp" maxlength="15"/>
+            <div class="cli-busca">
+              <div class="cli-sw"><span class="cli-si">&#128100;</span><input type="text" id="cliN" placeholder="Nombre o WhatsApp del cliente" oninput="searchCli()" autocomplete="off" enterkeyhint="search"/><div class="cli-drop" id="cliDrop" style="display:none;"></div></div>
+              <button type="button" class="cli-add" onclick="abrirAltaClientePOS()"><span aria-hidden="true">&#43;</span> Agregar cliente</button>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-              <input class="cli-wa" type="text" id="cliDir" placeholder="Direccion" maxlength="100"/>
-              <input class="cli-wa" type="text" id="cliDet" placeholder="Apto / Casa / Piso" maxlength="80"/>
+            <!-- Datos que usa la venta (doVenta, espera): se llenan al seleccionar o editar el cliente -->
+            <div class="cli-ocultos" hidden>
+              <input class="cli-wa" type="tel" id="cliW" maxlength="15" tabindex="-1"/>
+              <input class="cli-wa" type="text" id="cliDir" maxlength="100" tabindex="-1"/>
+              <input class="cli-wa" type="text" id="cliDet" maxlength="80" tabindex="-1"/>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding:6px 10px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:8px;">
-            <input type="checkbox" id="chkMayorista" onchange="toggleMayorista()" style="cursor:pointer;margin:0;width:14px;height:14px;accent-color:#7c3aed;"/>
-            <label for="chkMayorista" style="font-size:11px;font-weight:700;color:var(--text2);cursor:pointer;user-select:none;flex:1;">Cliente Mayorista</label>
-            <span id="badgeMayorista" style="display:none;background:linear-gradient(135deg,#7c3aed 0%,#5b21b6 100%);color:#fff;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:800;letter-spacing:0.5px;box-shadow:0 1px 3px rgba(124,58,237,0.3);">MAYORISTA</span>
+          <div id="cliTag" style="display:none;" class="cli-tag">
+            <div class="cli-tag-txt"><span id="cliTN"></span><span id="cliTW" class="cli-tag-sub"></span></div>
+            <button type="button" class="cli-tag-btn" onclick="abrirDatosClientePOS()">Datos</button>
+            <button type="button" class="cli-tx" onclick="clearCli()" aria-label="Quitar cliente">&#215;</button>
+          </div>
+          <div id="mayWrap" class="may-row" style="display:none;">
+            <label class="may-sw" for="chkMayorista"><input type="checkbox" id="chkMayorista" onchange="toggleMayorista()"/><span class="may-pista" aria-hidden="true"></span><span>Cliente mayorista</span></label>
+            <span id="badgeMayorista" class="may-badge" style="display:none;">MAYORISTA</span>
           </div>
           <div class="cli-pts" id="cliPts"></div>
         </div>
         <div class="pos-items" id="posItems"><div class="pos-empty"><div style="font-size:32px;">&#128722;</div><div style="font-size:12px;color:var(--text3);margin-top:6px;">Toca un producto</div></div></div>
         <div class="pos-foot">
-          <div class="dom-row"><span class="dom-lbl">&#128666; Domicilio</span><input class="dom-inp" type="number" id="domInput" placeholder="$0" min="0" step="500" oninput="setDomicilio(this.value)"/><button onclick="toggleDescFactura()" style="font-size:11px;padding:4px 10px;border:1.5px solid var(--border);border-radius:6px;background:#fff;cursor:pointer;font-family:inherit;color:var(--text2);">% Desc.</button></div>
+          <div class="cobro-extra">
+            <div class="cobro-campo">
+              <label class="cobro-lbl" for="domInput">&#128666; Domicilio</label>
+              <input class="dom-inp" type="number" inputmode="numeric" id="domInput" placeholder="$0" min="0" step="500" oninput="setDomicilio(this.value)"/>
+            </div>
+            <div class="cobro-campo">
+              <label class="cobro-lbl bolsa-lbl" for="chkBolsa">&#128717; Bolsa <input type="checkbox" id="chkBolsa" onchange="toggleBolsa()"/></label>
+              <input class="dom-inp" type="number" inputmode="numeric" id="bolsaInput" placeholder="$0" min="0" step="100" oninput="setBolsa(this.value)" style="display:none;"/>
+            </div>
+          </div>
           <div class="dom-badge" id="domLabel"></div>
-          <div class="dom-row"><span class="dom-lbl">&#128717; Bolsa</span><input type="checkbox" id="chkBolsa" onchange="toggleBolsa()" style="width:16px;height:16px;cursor:pointer;margin:0;flex-shrink:0;"/><input class="dom-inp" type="number" id="bolsaInput" placeholder="$0" min="0" step="100" oninput="setBolsa(this.value)" style="display:none;"/></div>
-          <div class="pago-g">
-            <div class="po on" onclick="setPago(this,'efectivo')"><span class="po-ic">&#128181;</span><span class="po-lbl">Efectivo</span></div>
-            <div class="po" id="poTransferencia" onclick="setPago(this,'transferencia')"><span class="po-ic">&#127974;</span><span class="po-lbl">Transfer</span></div>
-          </div>
-          <div id="pagoOrigenBadge" style="display:none;font-size:11px;font-weight:600;color:var(--text2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;margin:-4px 0 10px;"></div>
-          <!-- CAMBIO -->
-          <div id="cambioWrap" style="display:none;margin:6px 0;padding:8px 10px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;">
-            <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Efectivo recibido</div>
-            <input id="efectivoRecibido" type="number" placeholder="$0" oninput="calcularCambio()" style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:7px 10px;font-size:14px;font-family:inherit;box-sizing:border-box;margin-bottom:5px;outline:none;"/>
-            <div id="cambioResult" style="display:none;font-size:14px;font-weight:800;padding:4px 0;"></div>
-          </div>
-          <div id="descFactura" style="margin-bottom:8px;padding:8px 10px;background:var(--gold-s);border:1.5px solid var(--gold-b);border-radius:10px;display:none;">
-            <div style="font-size:10px;font-weight:700;color:var(--gold);text-transform:uppercase;margin-bottom:6px;">Descuento factura</div>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <button onclick="setDescTipo('pct')" id="descTipoPct" style="padding:4px 10px;border:1.5px solid var(--gold-b);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:var(--gold-l);color:#fff;">%</button>
-              <button onclick="setDescTipo('val')" id="descTipoVal" style="padding:4px 10px;border:1.5px solid var(--border);border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:#fff;color:var(--text2);">$</button>
-              <input type="number" id="descInput" min="0" placeholder="0" oninput="updateTot()" style="flex:1;border:1.5px solid var(--gold-b);border-radius:8px;padding:6px 8px;font-size:13px;font-family:inherit;outline:none;width:80px;"/>
-              <span id="descPreview" style="font-size:11px;color:var(--gold);font-weight:600;white-space:nowrap;"></span>
-            </div>
-          </div>
           <div class="tot-row"><div><div class="tot-lbl">Total a cobrar</div><div class="tot-pts" id="totPts"></div></div><div class="tot-val" id="totVal">$0</div></div>
-          <div style="margin-top:8px;padding:10px;background:var(--bg);border-radius:8px;border:1px solid var(--border);" id="carteraSection">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:700;">
-              <input type="checkbox" id="chkCartera" onchange="toggleCarteraSection()" style="width:16px;height:16px;cursor:pointer;"/>
-              💳 Pago parcial / Crédito
-            </label>
-            <div id="carteraInputs" style="display:none;margin-top:8px;">
-              <div style="font-size:12px;color:var(--text3);margin-bottom:6px;">Ingresa el abono inicial (el resto queda como cartera):</div>
-              <input id="abonoInicial" type="number" min="0" placeholder="$0 abono" oninput="updateCarteraSummary()" style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px;font-family:inherit;margin-bottom:6px;box-sizing:border-box;"/>
-              <div id="carteraSummary" style="font-size:12px;color:var(--text2);"></div>
-              <div style="margin-top:6px;">
-                <label style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;display:block;margin-bottom:3px;">Vence en (días)</label>
-                <input id="carteraDias" type="number" min="1" value="30" style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;box-sizing:border-box;"/>
-              </div>
+          <button type="button" class="desc-tog" onclick="toggleDescFactura()">% Descuento general</button>
+          <div id="descFactura" class="desc-caja" style="display:none;">
+            <div class="desc-tit">Descuento factura</div>
+            <div class="desc-fila">
+              <button type="button" class="desc-tipo" onclick="setDescTipo('pct')" id="descTipoPct" style="background:var(--gold-l);color:#fff;border-color:var(--gold-b);">%</button>
+              <button type="button" class="desc-tipo" onclick="setDescTipo('val')" id="descTipoVal" style="background:#fff;color:var(--text2);border-color:var(--border);">$</button>
+              <input type="number" inputmode="decimal" id="descInput" min="0" placeholder="0" oninput="updateTot()"/>
+              <span id="descPreview"></span>
             </div>
           </div>
+          <div class="pago-g">
+            <button type="button" class="po on" id="poEfectivo" onclick="setPago(this,'efectivo')"><span class="po-ic">&#128181;</span><span class="po-lbl">Efectivo</span></button>
+            <button type="button" class="po" id="poTransferencia" onclick="setPago(this,'transferencia')"><span class="po-ic">&#127974;</span><span class="po-lbl">Transferencia</span></button>
+            <button type="button" class="po" id="poCredito" onclick="abrirCreditoPOS()"><span class="po-ic">&#128179;</span><span class="po-lbl">Cr&eacute;dito / Pago parcial</span></button>
+          </div>
+          <div id="pagoOrigenBadge" style="display:none;font-size:12px;font-weight:600;color:var(--text2);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;"></div>
+          <div id="creditoResumen" class="cred-res" style="display:none;"><div class="cred-res-txt" id="creditoResumenTxt"></div><button type="button" class="cred-res-btn" onclick="abrirCreditoPOS()">Editar</button></div>
+          <!-- CAMBIO -->
+          <div id="cambioWrap" style="display:none;">
+            <label class="cobro-lbl" for="efectivoRecibido">Efectivo recibido</label>
+            <input id="efectivoRecibido" type="number" inputmode="numeric" placeholder="$0" oninput="calcularCambio()"/>
+            <div id="cambioResult" style="display:none;font-size:15px;font-weight:800;padding:4px 0 0;"></div>
+          </div>
+          <!-- Modalidad credito: la venta lee esta casilla (doVenta). Se activa desde la ventana de credito. -->
+          <input type="checkbox" id="chkCartera" onchange="toggleCarteraSection()" hidden/>
           <button class="btn-reg" id="btnReg" onclick="abrirConfirmacionVenta()" disabled>Registrar venta</button>
-          <button onclick="guardarEnEspera()" style="background:#fff;color:var(--text2);border:1.5px solid var(--border);border-radius:var(--r);padding:10px;font-size:13px;font-family:inherit;cursor:pointer;width:100%;margin-bottom:8px;">⏸ Guardar en espera</button>
-          <div id="ventasEsperaWrap" style="display:none;margin-bottom:8px;"></div>
-          <button class="btn-clr" onclick="clearVenta()">Limpiar pedido</button>
+          <button type="button" class="btn-esp" onclick="guardarEnEspera()">&#9208; Guardar en espera</button>
+          <div id="ventasEsperaWrap" style="display:none;"></div>
+          <div class="acc-sec">
+            <button type="button" class="btn-clr" onclick="clearVenta()">Limpiar pedido</button>
+            <button type="button" class="btn-hist" onclick="openHist()">&#128203; Ver historial</button>
+          </div>
         </div>
-        <div class="hist-lnk" onclick="openHist()">&#128203; Ver historial</div>
+        </div>
       </div>
     </div>
 
@@ -1725,6 +1856,33 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
   </div>
 </div>
 
+<!-- MODAL CREDITO / PAGO PARCIAL (POS) -->
+<div id="modalCreditoPOS" class="lc-vv-ov" style="position:fixed;inset:0;z-index:9990;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5);" role="dialog" aria-modal="true" aria-labelledby="credTit">
+  <div class="lc-vv-caja cred-caja">
+    <div class="cred-hdr"><div id="credTit">&#128179; Cr&eacute;dito / Pago parcial</div><button type="button" class="cred-x" onclick="cancelarCreditoPOS()" aria-label="Cancelar">&#215;</button></div>
+    <div class="cred-tot"><span>Total de la venta</span><strong id="credTotal">$0</strong></div>
+    <div id="carteraInputs">
+      <label class="cred-lbl" for="abonoInicial">Abono inicial</label>
+      <div class="cred-ayuda">El resto queda como cartera.</div>
+      <input id="abonoInicial" class="cred-inp" type="number" inputmode="numeric" min="0" placeholder="$0" oninput="updateCarteraSummary()"/>
+      <div id="carteraSummary" class="cred-sum"></div>
+      <label class="cred-lbl" for="carteraDias">Vence en (d&iacute;as)</label>
+      <input id="carteraDias" class="cred-inp" type="number" inputmode="numeric" min="1" value="30"/>
+    </div>
+    <div class="cred-lbl">Medio de pago del abono</div>
+    <div class="cred-medios">
+      <button type="button" class="cred-op" id="credMedioEf" onclick="credElegirMedio('efectivo')">&#128181; Efectivo</button>
+      <button type="button" class="cred-op" id="credMedioTr" onclick="credElegirMedio('transferencia')">&#127974; Transferencia</button>
+    </div>
+    <div id="credOrigenes" class="cred-origenes" style="display:none;"></div>
+    <div id="credError" class="cred-err" style="display:none;"></div>
+    <div class="lc-vv-acc cred-acc">
+      <button type="button" class="cred-cancel" onclick="cancelarCreditoPOS()">Cancelar</button>
+      <button type="button" class="cred-ok" onclick="aplicarCreditoPOS()">Aplicar cr&eacute;dito</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL AGOTADO -->
 <div id="agotadoOverlay" style="position:fixed;inset:0;z-index:700;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.55);">
   <div style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:32px 28px;text-align:center;animation:popIn .3s cubic-bezier(.34,1.56,.64,1);">
@@ -1773,8 +1931,8 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
 </div>
 
 <!-- MODAL EDITAR CLIENTE -->
-<div id="editCliModal" style="position:fixed;inset:0;z-index:650;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);">
-  <div style="background:#fff;border-radius:18px;max-width:480px;width:100%;padding:28px;animation:popIn .3s cubic-bezier(.34,1.56,.64,1);max-height:90vh;overflow-y:auto;">
+<div id="editCliModal" class="lc-vv-ov" style="position:fixed;inset:0;z-index:650;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);">
+  <div class="lc-vv-caja" style="background:#fff;border-radius:18px;max-width:480px;width:100%;padding:28px;animation:popIn .3s cubic-bezier(.34,1.56,.64,1);max-height:90vh;overflow-y:auto;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
       <div style="font-size:17px;font-weight:700;">&#9998; Editar Cliente</div>
       <div onclick="cerrarEditarCliente()" style="cursor:pointer;font-size:22px;color:var(--text3);line-height:1;">&#215;</div>
@@ -1788,7 +1946,7 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
     <input id="editCliDir" type="text" placeholder="Dirección de entrega" style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--text);outline:none;margin-bottom:12px;box-sizing:border-box;"/>
     <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Detalle / Apto / Torre</div>
     <input id="editCliDet" type="text" placeholder="Apto 301, Torre A..." style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--text);outline:none;margin-bottom:20px;box-sizing:border-box;"/>
-    <div style="display:flex;gap:10px;">
+    <div class="lc-vv-acc" style="display:flex;gap:10px;">
       <button id="btnGuardarEditCli" onclick="guardarEditarCliente()" style="flex:1;padding:12px;background:var(--gold-l);color:#fff;border:none;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;">Guardar cambios</button>
       <button onclick="cerrarEditarCliente()" style="padding:12px 20px;background:var(--bg);color:var(--text2);border:1.5px solid var(--border);border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">Cancelar</button>
     </div>
@@ -1796,8 +1954,8 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
 </div>
 
 <!-- MODAL NUEVO CLIENTE -->
-<div id="newCliModal" style="position:fixed;inset:0;z-index:650;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);">
-  <div style="background:#fff;border-radius:18px;max-width:480px;width:100%;padding:28px;animation:popIn .3s cubic-bezier(.34,1.56,.64,1);max-height:90vh;overflow-y:auto;">
+<div id="newCliModal" class="lc-vv-ov" style="position:fixed;inset:0;z-index:650;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);">
+  <div class="lc-vv-caja" style="background:#fff;border-radius:18px;max-width:480px;width:100%;padding:28px;animation:popIn .3s cubic-bezier(.34,1.56,.64,1);max-height:90vh;overflow-y:auto;">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
       <div style="font-size:17px;font-weight:700;">&#10133; Nuevo Cliente</div>
       <div onclick="cerrarNuevoCliente()" style="cursor:pointer;font-size:22px;color:var(--text3);line-height:1;">&#215;</div>
@@ -1810,7 +1968,7 @@ body.pos-sb-off .pos-sb-btn{background:var(--gold-s);border-color:var(--gold-b);
     <input id="newCliDir" type="text" placeholder="Dirección de entrega" style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--text);outline:none;margin-bottom:12px;box-sizing:border-box;"/>
     <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:4px;">Detalle / Apto / Torre</div>
     <input id="newCliDet" type="text" placeholder="Apto 301, Torre A..." style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;font-family:inherit;color:var(--text);outline:none;margin-bottom:20px;box-sizing:border-box;"/>
-    <div style="display:flex;gap:10px;">
+    <div class="lc-vv-acc" style="display:flex;gap:10px;">
       <button id="btnGuardarNewCli" onclick="guardarNuevoCliente()" style="flex:1;padding:12px;background:var(--gold-l);color:#fff;border:none;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;">Crear cliente</button>
       <button onclick="cerrarNuevoCliente()" style="padding:12px 20px;background:var(--bg);color:var(--text2);border:1.5px solid var(--border);border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">Cancelar</button>
     </div>
@@ -3160,7 +3318,7 @@ async function ejecutarImportGS(){
    Reglas: nunca se recarga solo; el boton "Actualizar" es la unica forma; se bloquea mientras hay una operacion en curso
    (completa, tambien entre peticiones); se advierte si hay datos sin guardar; otras pestanas no se recargan;
    no se avisa en la primera instalacion ni sin conexion. */
-var APP_BUILD='a71a7b925652';
+var APP_BUILD='1e393383aecd';
 (function(){
   if(!('serviceWorker' in navigator))return;
   var sw=navigator.serviceWorker;
@@ -3527,6 +3685,7 @@ function goView(v,el){
 
   if(v==='pos'){
     document.getElementById('vPOS').style.display='flex';
+    ajustarMenuPOS(true);
     document.getElementById('tgs').textContent='Registra ventas rapidamente';
     renderPOS();
     checkCajaAlertPOS();
@@ -3595,6 +3754,7 @@ function goView(v,el){
 function toggleSB(){document.getElementById('sb').classList.toggle('o');document.getElementById('sov').classList.toggle('o');}
 function closeSB(){document.getElementById('sb').classList.remove('o');document.getElementById('sov').classList.remove('o');}
 function togglePosSidebar(){
+  _menuPOSManual=true;   /* el usuario decide: no se vuelve a contraer solo en esta visita al POS */
   var off=document.body.classList.toggle('pos-sb-off');
   var lbl=document.getElementById('posSbLbl');
   if(lbl)lbl.textContent=off?'Ver menú':'Ocultar menú';
@@ -4001,6 +4161,10 @@ function updateTot(){
   else pv.style.display='none';
   if(domicilio>0) document.getElementById('domLabel').textContent='+ Domicilio: '+fmt(domicilio);
   else document.getElementById('domLabel').textContent='';
+  /* Carrito reorganizado: el cambio y el saldo del credito siguen al total con sus funciones de siempre */
+  var cwUT=document.getElementById('cambioWrap');if(cwUT&&cwUT.style.display!=='none')calcularCambio();
+  var chkCUT=document.getElementById('chkCartera');if(chkCUT&&chkCUT.checked)updateCarteraSummary();
+  if(typeof sincronizarPagoPOS==='function')sincronizarPagoPOS();
 }
 function toggleDescFactura(){
   var el=document.getElementById('descFactura');
@@ -4093,6 +4257,8 @@ function selCli(enc){
   document.getElementById('cliForm').style.display='none';
   document.getElementById('cliTag').style.display='flex';
   document.getElementById('cliTN').textContent=c.nombre;
+  var twSel=document.getElementById('cliTW');if(twSel)twSel.textContent=c.whatsapp||'';
+  var mwSel=document.getElementById('mayWrap');if(mwSel)mwSel.style.display='flex';
   document.getElementById('cliDrop').style.display='none';
   if(c.whatsapp)document.getElementById('cliW').value=c.whatsapp;
   if(c.direccion)document.getElementById('cliDir').value=c.direccion;
@@ -4121,6 +4287,8 @@ function clearCli(){
   cliActivo=null;
   document.getElementById('cliForm').style.display='block';
   document.getElementById('cliTag').style.display='none';
+  var twClr=document.getElementById('cliTW');if(twClr)twClr.textContent='';
+  var mwClr=document.getElementById('mayWrap');if(mwClr)mwClr.style.display='none';
   document.getElementById('cliN').value='';
   document.getElementById('cliW').value='';
   document.getElementById('cliDir').value='';
@@ -4155,6 +4323,7 @@ async function toggleMayorista(){
 document.addEventListener('click',function(e){if(!e.target.closest('.cli-sw'))document.getElementById('cliDrop').style.display='none';});
 function setPago(el,m){
   if(m==='transferencia'){abrirSelectorTransferencia();return;}
+  desactivarCreditoPOS();   /* Efectivo = contado */
   pago=m;pagoOrigen=null;
   document.querySelectorAll('.po').forEach(function(o){o.classList.remove('on');});
   el.classList.add('on');
@@ -4167,6 +4336,7 @@ function setPago(el,m){
       var cr=document.getElementById('cambioResult');if(cr)cr.style.display='none';
     }
   }
+  sincronizarPagoPOS();
 }
 function abrirSelectorTransferencia(){
   document.getElementById('modalOrigenTransferencia').style.display='flex';
@@ -4175,6 +4345,7 @@ function cerrarSelectorTransferencia(){
   document.getElementById('modalOrigenTransferencia').style.display='none';
 }
 function elegirOrigenTransferencia(origen){
+  desactivarCreditoPOS();   /* Transferencia = contado */
   pago='transferencia';pagoOrigen=origen;
   document.querySelectorAll('.po').forEach(function(o){o.classList.remove('on');});
   var btnT=document.getElementById('poTransferencia');if(btnT)btnT.classList.add('on');
@@ -4187,7 +4358,141 @@ function elegirOrigenTransferencia(origen){
   var badge=document.getElementById('pagoOrigenBadge');
   if(badge){badge.textContent='🏦 Transferencia · '+origen;badge.style.display='block';}
   cerrarSelectorTransferencia();
+  sincronizarPagoPOS();
 }
+/* ==================== CARRITO POS REORGANIZADO ====================
+   Solo presentacion e interaccion: la venta sigue leyendo los mismos controles (cliN, cliW, cliDir, cliDet, chkMayorista,
+   chkCartera, abonoInicial, carteraDias, descInput, domInput, bolsaInput) y las mismas variables (pago, pagoOrigen, cliActivo).
+   Modalidad credito = chkCartera marcada; el medio del abono inicial sigue siendo "pago" (y "pagoOrigen" si es transferencia). */
+var _credPrevio=null,_credMedio='efectivo',_credOrigen=null;
+function desactivarCreditoPOS(){
+  var chk=document.getElementById('chkCartera');
+  if(chk&&chk.checked){chk.checked=false;var ci=document.getElementById('carteraInputs');if(ci)ci.style.display='none';}
+}
+function sincronizarPagoPOS(){
+  var chk=document.getElementById('chkCartera'),cred=!!(chk&&chk.checked);
+  var sel=cred?'poCredito':(pago==='transferencia'?'poTransferencia':'poEfectivo');
+  ['poEfectivo','poTransferencia','poCredito'].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.toggle('on',id===sel);});
+  var res=document.getElementById('creditoResumen'),txt=document.getElementById('creditoResumenTxt');
+  var badge=document.getElementById('pagoOrigenBadge'),cw=document.getElementById('cambioWrap');
+  if(cred){
+    var abono=parseFloat(document.getElementById('abonoInicial').value)||0;
+    var subtotal=cart.reduce(function(s,c){return s+c.total;},0);
+    var total=Math.max(0,subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura);   /* misma formula que updateCarteraSummary */
+    var dias=parseInt(document.getElementById('carteraDias').value)||30;
+    var medio=pago==='transferencia'?'transferencia'+(pagoOrigen?' · '+pagoOrigen:''):'efectivo';
+    if(txt)txt.innerHTML='<strong>Crédito</strong> · abono '+fmt(abono)+' en '+medio+'<br>Saldo pendiente <strong>'+fmt(Math.max(0,total-abono))+'</strong> · vence en '+dias+' días';
+    if(res)res.style.display='flex';
+    if(badge)badge.style.display='none';
+    if(cw)cw.style.display='none';          /* el cambio de efectivo no se usa en credito */
+  } else {
+    if(res)res.style.display='none';
+    if(badge&&pago==='transferencia'&&pagoOrigen){badge.textContent='🏦 Transferencia · '+pagoOrigen;badge.style.display='block';}
+  }
+}
+function pintarCredMedioPOS(){
+  var ef=document.getElementById('credMedioEf'),tr=document.getElementById('credMedioTr'),og=document.getElementById('credOrigenes');
+  if(ef)ef.classList.toggle('on',_credMedio==='efectivo');
+  if(tr)tr.classList.toggle('on',_credMedio==='transferencia');
+  if(og){
+    og.style.display=_credMedio==='transferencia'?'grid':'none';
+    Array.prototype.forEach.call(og.querySelectorAll('.cred-op'),function(b){b.classList.toggle('on',b.getAttribute('data-origen')===_credOrigen);});
+  }
+}
+function abrirCreditoPOS(){
+  var chk=document.getElementById('chkCartera'),ab=document.getElementById('abonoInicial'),di=document.getElementById('carteraDias');
+  _credPrevio={chk:chk.checked,abono:ab.value,dias:di.value,pago:pago,origen:pagoOrigen};
+  _credMedio=pago==='transferencia'?'transferencia':'efectivo';
+  _credOrigen=pago==='transferencia'?pagoOrigen:null;
+  /* Los origenes de transferencia son los mismos del selector de la venta */
+  var og=document.getElementById('credOrigenes');
+  if(og&&!og.children.length){
+    Array.prototype.forEach.call(document.querySelectorAll('#modalOrigenTransferencia button[onclick^="elegirOrigenTransferencia"]'),function(b){
+      var m=b.getAttribute('onclick').match(/elegirOrigenTransferencia\('([^']*)'\)/);if(!m)return;
+      var o=document.createElement('button');o.type='button';o.className='cred-op';o.setAttribute('data-origen',m[1]);o.textContent=m[1];
+      o.onclick=function(){_credMedio='transferencia';_credOrigen=m[1];document.getElementById('credError').style.display='none';pintarCredMedioPOS();};
+      og.appendChild(o);
+    });
+  }
+  document.getElementById('carteraInputs').style.display='block';
+  var subtotal=cart.reduce(function(s,c){return s+c.total;},0);
+  document.getElementById('credTotal').textContent=fmt(Math.max(0,subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura));
+  document.getElementById('credError').style.display='none';
+  pintarCredMedioPOS();updateCarteraSummary();
+  document.getElementById('modalCreditoPOS').style.display='flex';
+}
+function credElegirMedio(m){
+  _credMedio=m;if(m==='efectivo')_credOrigen=null;
+  document.getElementById('credError').style.display='none';
+  pintarCredMedioPOS();
+}
+function cerrarModalCreditoPOS(){document.getElementById('modalCreditoPOS').style.display='none';_credPrevio=null;}
+function aplicarCreditoPOS(){
+  if(_credMedio==='transferencia'&&!_credOrigen){
+    var e=document.getElementById('credError');e.textContent='Elige el origen de la transferencia del abono';e.style.display='block';return;
+  }
+  document.getElementById('chkCartera').checked=true;
+  pago=_credMedio;pagoOrigen=_credMedio==='transferencia'?_credOrigen:null;
+  cerrarModalCreditoPOS();
+  updateTot();
+}
+function cancelarCreditoPOS(){
+  var p=_credPrevio;
+  if(p){
+    document.getElementById('chkCartera').checked=p.chk;
+    document.getElementById('abonoInicial').value=p.abono;
+    document.getElementById('carteraDias').value=p.dias;
+    pago=p.pago;pagoOrigen=p.origen;
+  }
+  cerrarModalCreditoPOS();
+  updateTot();
+}
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  var m=document.getElementById('modalCreditoPOS');
+  if(m&&m.style.display==='flex')cancelarCreditoPOS();
+});
+
+/* Cliente: alta y datos desde el carrito (mismas ventanas, validaciones y duplicados del modulo Clientes) */
+var _altaCliPOS=false;
+function abrirAltaClientePOS(){
+  abrirNuevoCliente();
+  _altaCliPOS=true;
+  var q=document.getElementById('cliN').value.trim();
+  if(q){if(/^[0-9+()\s-]{7,}$/.test(q))document.getElementById('newCliWa').value=q;else document.getElementById('newCliNombre').value=q;}
+  document.getElementById('cliDrop').style.display='none';
+}
+function abrirDatosClientePOS(){
+  if(!cliActivo)return;
+  abrirEditarCliente(encodeURIComponent(JSON.stringify(cliActivo)));
+}
+
+/* Menu lateral: en el POS se contrae solo cuando falta espacio en tablet (769-1279 px). "Ver menu" lo abre. */
+var _menuPOSManual=false,_menuPOSAuto=false;
+function ajustarMenuPOS(entrando){
+  if(entrando)_menuPOSManual=false;
+  var v=document.getElementById('vPOS');
+  if(!v||v.style.display!=='flex'||_menuPOSManual)return;
+  var falta=window.innerWidth>768&&window.innerWidth<1280,b=document.body,lbl=document.getElementById('posSbLbl');
+  if(falta&&!b.classList.contains('pos-sb-off')){b.classList.add('pos-sb-off');_menuPOSAuto=true;if(lbl)lbl.textContent='Ver menú';}
+  else if(!falta&&_menuPOSAuto&&b.classList.contains('pos-sb-off')){b.classList.remove('pos-sb-off');_menuPOSAuto=false;if(lbl)lbl.textContent='Ocultar menú';}
+}
+window.addEventListener('resize',function(){ajustarMenuPOS(false);});
+
+/* Espacio visible real (teclado en pantalla): las ventanas .lc-vv-ov se ajustan a visualViewport */
+(function(){
+  var vv=window.visualViewport,r=document.documentElement;
+  if(vv){
+    var f=function(){r.style.setProperty('--vvh',vv.height+'px');r.style.setProperty('--vvt',vv.offsetTop+'px');};
+    vv.addEventListener('resize',f);vv.addEventListener('scroll',f);f();
+  }
+  document.addEventListener('focusin',function(e){
+    var el=e.target;
+    if(!el||!el.closest||!el.matches('input,select,textarea'))return;
+    if(!el.closest('.lc-vv-caja')&&!el.closest('#vPOS'))return;
+    setTimeout(function(){try{el.scrollIntoView({block:'nearest'});}catch(x){}},350);   /* tras abrirse el teclado */
+  });
+})();
 
 /* ==================== CONFIRMACION PREVIA VENTA ==================== */
 function abrirConfirmacionVenta(){
@@ -4970,6 +5275,13 @@ async function guardarEditarCliente(){
     if(!r.ok)throw new Error();
     var idx=clisDB.findIndex(function(c){return c.id===id;});
     if(idx>=0){clisDB[idx].nombre=nombre;clisDB[idx].whatsapp=wa;clisDB[idx].direccion=dir;clisDB[idx].detalle=det;}
+    /* Cliente seleccionado en el carrito: la venta usa estos mismos datos */
+    if(cliActivo&&String(cliActivo.id)===String(id)){
+      cliActivo.nombre=nombre;cliActivo.whatsapp=wa;cliActivo.direccion=dir;cliActivo.detalle=det;
+      document.getElementById('cliW').value=wa;document.getElementById('cliDir').value=dir;document.getElementById('cliDet').value=det;
+      document.getElementById('cliTN').textContent=nombre;var twEd=document.getElementById('cliTW');if(twEd)twEd.textContent=wa;
+      updateTot();
+    }
     renderClientesView(clisDB);
     cerrarEditarCliente();
     toast('Cliente actualizado');
@@ -4978,6 +5290,7 @@ async function guardarEditarCliente(){
 }
 
 function abrirNuevoCliente(){
+  _altaCliPOS=false;
   document.getElementById('newCliNombre').value='';
   document.getElementById('newCliWa').value='';
   document.getElementById('newCliDir').value='';
@@ -4999,6 +5312,7 @@ async function guardarNuevoCliente(){
   if(res.ok){
     renderClientesView(clisDB);
     var cc=document.getElementById('cliCount');if(cc)cc.textContent=clisDB.length+' clientes';
+    if(_altaCliPOS&&res.cliente){_altaCliPOS=false;selCli(JSON.stringify(res.cliente));}   /* alta desde el carrito: queda seleccionado */
     cerrarNuevoCliente();
     toast('✓ Cliente creado');
   } else {
