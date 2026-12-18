@@ -71,7 +71,7 @@ test('mayorista y puntos: mismas exclusiones (mayorista, credito, descuento)', o
   const base = await pts(); assert.match(base, /pts/);
   await pasos(p, [js.clic('#chkMayorista')]); await sleep(200);
   assert.equal(await pts(), ''); assert.ok(await visible(p, '#badgeMayorista'));
-  assert.ok(p.escrituras.some(e => e.m === 'PATCH' && e.ruta === 'clientes_frecuentes' && e.cuerpo.es_mayorista === true), 'mismo intento de guardar la marca en la ficha');
+  assert.equal(p.escrituras.length, 0, 'mayorista es de la venta: no escribe en la ficha');
   await pasos(p, [js.clic('#chkMayorista')]); assert.equal(await pts(), base);
   /* el texto de confirmacion aplica las mismas reglas */
   await pasos(p, [js.clic('#poCredito'), js.clic('.cred-ok')]);
@@ -79,7 +79,7 @@ test('mayorista y puntos: mismas exclusiones (mayorista, credito, descuento)', o
 }));
 
 test('totales: descuento %, $, domicilio y bolsa actualizan total, cambio y saldo', op, () => con(async p => {
-  await pasos(p, [js.producto(0), js.producto(1), js.clic('#poEfectivo'), js.escribir('efectivoRecibido', 100000)]);
+  await pasos(p, [js.escribir('cliN', 'Ana'), js.clic('#cliDrop .cdi'), js.producto(0), js.producto(1), js.clic('#poEfectivo'), js.escribir('efectivoRecibido', 100000)]);
   const t = () => ev(p, "[document.getElementById('totVal').textContent,document.getElementById('cambioResult').textContent]");
   assert.deepEqual(await t(), ['$83.000', '✓ Cambio: $17.000']);
   await pasos(p, [js.clic('.desc-tog'), js.escribir('descInput', 10)]);
@@ -97,7 +97,7 @@ test('totales: descuento %, $, domicilio y bolsa actualizan total, cambio y sald
 }));
 
 test('pago: efectivo, transferencia y credito (aceptar, cancelar, reabrir, medio del abono)', op, () => con(async p => {
-  await pasos(p, [js.producto(0), js.clic('#poEfectivo')]);
+  await pasos(p, [js.escribir('cliN', 'Ana'), js.clic('#cliDrop .cdi'), js.producto(0), js.clic('#poEfectivo')]);
   assert.ok(await visible(p, '#efectivoRecibido'));
   await pasos(p, [js.clic('#poTransferencia'), js.clic(`#modalOrigenTransferencia button[onclick*="'Nequi'"]`)]);
   let s = await estadoPago(p); assert.deepEqual([s.pago, s.origen, s.credito, s.on], ['transferencia', 'Nequi', false, ['poTransferencia']]);
@@ -138,7 +138,7 @@ test('espera, recuperacion, limpieza y registro: mismo comportamiento visible', 
   assert.deepEqual(await ev(p, "[cart.length,document.getElementById('domInput').value,document.getElementById('totVal').textContent]"), [1, '2000', '$86.000']);
   await pasos(p, [js.clic('.btn-clr')]);
   assert.deepEqual(await ev(p, "[cart.length,document.getElementById('totVal').textContent]"), [0, '$0']);
-  await pasos(p, [js.producto(1), js.clic('#poCredito'), js.escribir('abonoInicial', 2000), js.clic('.cred-ok')]);
+  await pasos(p, [js.escribir('cliN', 'Ana'), js.clic('#cliDrop .cdi'), js.producto(1), js.clic('#poCredito'), js.escribir('abonoInicial', 2000), js.clic('.cred-ok')]);
   await ev(p, 'doVenta()'); await sleep(300);
   const s = await estadoPago(p);
   assert.deepEqual([s.credito, s.on, await visible(p, '#creditoResumen')], [false, ['poEfectivo'], false], 'tras registrar, el credito se desactiva como antes');
@@ -157,7 +157,7 @@ test('aviso de actualizacion: formularios nuevos sin guardar y operaciones en cu
   await pasos(p, [js.clic('.cred-cancel')]);
   assert.deepEqual(await sin(), ['venta en curso con 1 producto'], 'el carrito sigue contando como antes');
   const env = await ev(p, '__lcUpd.envueltas()');
-  for (const f of ['doVenta', 'guardarNuevoCliente', 'guardarEditarCliente', 'guardarEnEspera', 'toggleMayorista']) assert.ok(env.includes(f), f + ' bloquea el aviso mientras guarda');
+  for (const f of ['doVenta', 'guardarNuevoCliente', 'guardarEditarCliente', 'guardarEnEspera']) assert.ok(env.includes(f), f + ' bloquea el aviso mientras guarda');
   p.retenerTodo = true; const liberar = p.retenerEscrituras();
   await pasos(p, [js.escribir('cliN', 'Retenido'), js.clic('.cli-add')]);
   const guardando = ev(p, 'guardarNuevoCliente()'); await sleep(400);

@@ -3318,7 +3318,7 @@ async function ejecutarImportGS(){
    Reglas: nunca se recarga solo; el boton "Actualizar" es la unica forma; se bloquea mientras hay una operacion en curso
    (completa, tambien entre peticiones); se advierte si hay datos sin guardar; otras pestanas no se recargan;
    no se avisa en la primera instalacion ni sin conexion. */
-var APP_BUILD='1e393383aecd';
+var APP_BUILD='130e51e8852a';
 (function(){
   if(!('serviceWorker' in navigator))return;
   var sw=navigator.serviceWorker;
@@ -4139,22 +4139,19 @@ function chgQty(cartKey,d){
 
 function updateTot(){
   var subtotal=cart.reduce(function(s,c){return s+c.total;},0);
-  // Calcular descuento de factura
-  var dInp=parseFloat((document.getElementById('descInput')||{}).value)||0;
-  if(descFacturaTipo==='pct'){
-    descFactura=dInp>0?Math.round(subtotal*dInp/100):0;
-    var prev=document.getElementById('descPreview');
-    if(prev)prev.textContent=dInp>0?('= -'+fmt(descFactura)):'';
-  } else {
-    descFactura=Math.min(dInp,subtotal);
-    var prev2=document.getElementById('descPreview');
-    if(prev2)prev2.textContent='';
+  // Calcular descuento de factura (fuera de rango o no numerico: no se aplica y bloquea registrar)
+  var dG=leerDescuentoPOS(subtotal);
+  descFactura=dG.valor;
+  var prev=document.getElementById('descPreview');
+  if(prev){
+    prev.textContent=!dG.ok?dG.error:((descFacturaTipo==='pct'&&dG.valor>0)?('= -'+fmt(dG.valor)):'');
+    prev.style.color=dG.ok?'var(--gold)':'var(--red)';
   }
   var total=subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura;
   document.getElementById('totVal').textContent=fmt(Math.max(0,total));
   var ptsW=cliActivo?cliActivo.whatsapp:document.getElementById('cliW').value.trim();
   var chkMayUT=document.getElementById('chkMayorista');
-  var esMayUT=(cliActivo&&cliActivo.es_mayorista)||(chkMayUT&&chkMayUT.checked);
+  var esMayUT=!!(chkMayUT&&chkMayUT.checked);
   var pts=(!esMayUT&&total>=PUNTOS_MIN_COMPRA&&ptsW)?Math.floor(total/PUNTOS_RATIO):0;
   var pv=document.getElementById('totPts');
   if(pts>0){pv.textContent='+'+pts+' pts';pv.style.display='block';}
@@ -4204,18 +4201,94 @@ function setBolsa(val){
   if(inp&&parseFloat(inp.value)<0)inp.value=0;
   updateTot();
 }
-function clearVenta(){
+/* Restablece TODO lo del pedido actual a los valores iniciales de la aplicacion. Unico punto de limpieza del carrito. */
+function limpiarCarritoPOS(){
+  var el=function(id){return document.getElementById(id);};
+  _ventaIncompleta=null;
   cart=[];domicilio=0;descFactura=0;bolsa=0;bolsaActiva=false;
-  document.getElementById('domInput').value='';
-  var descInp=document.getElementById('descInput');if(descInp)descInp.value='';
-  var descEl=document.getElementById('descFactura');if(descEl)descEl.style.display='none';
-  var descPrev=document.getElementById('descPreview');if(descPrev)descPrev.textContent='';
-  var chkBolsaClr2=document.getElementById('chkBolsa');if(chkBolsaClr2)chkBolsaClr2.checked=false;
-  var bolsaInpClr2=document.getElementById('bolsaInput');if(bolsaInpClr2){bolsaInpClr2.value='';bolsaInpClr2.style.display='none';}
-  var cambioWrapClr=document.getElementById('cambioWrap');if(cambioWrapClr)cambioWrapClr.style.display='none';
-  var efClr=document.getElementById('efectivoRecibido');if(efClr)efClr.value='';
-  var crClr=document.getElementById('cambioResult');if(crClr)crClr.style.display='none';
+  pago='efectivo';pagoOrigen=null;
+  ['domInput','descInput','bolsaInput','efectivoRecibido','abonoInicial'].forEach(function(id){if(el(id))el(id).value='';});
+  el('carteraDias').value='30';
+  el('chkBolsa').checked=false;el('chkCartera').checked=false;
+  ['descFactura','bolsaInput','carteraInputs','cambioWrap','cambioResult','pagoOrigenBadge','cliDrop'].forEach(function(id){if(el(id))el(id).style.display='none';});
+  el('carteraSummary').innerHTML='';
+  el('btnReg').textContent='Registrar venta';
+  clearCli();
+  setDescTipo('pct');
   renderItems();renderPOS();updateTot();
+}
+function clearVenta(){if(confirmarDescarteIncompletaPOS())limpiarCarritoPOS();}
+
+/* ==================== VALIDACIONES DEL COBRO (POS) ==================== */
+function subtotalPOS(){return cart.reduce(function(s,c){return s+c.total;},0);}
+function totalPOS(){return Math.max(0,subtotalPOS()+domicilio+(bolsaActiva?bolsa:0)-descFactura);}
+/* Campo numerico: vacio, numero finito o NaN (texto no numerico o infinito) */
+function numeroCampoPOS(id){
+  var e=document.getElementById(id);
+  if(e&&e.validity&&e.validity.badInput)return{vacio:false,n:NaN};
+  var s=e?String(e.value).trim():'';
+  if(s==='')return{vacio:true,n:0};
+  var n=Number(s);
+  return{vacio:false,n:isFinite(n)?n:NaN};
+}
+function leerDescuentoPOS(subtotal){
+  var c=numeroCampoPOS('descInput');
+  if(c.vacio)return{ok:true,valor:0};
+  if(isNaN(c.n))return{ok:false,valor:0,error:'El descuento no es un número válido'};
+  if(descFacturaTipo==='pct'){
+    if(c.n<0||c.n>100)return{ok:false,valor:0,error:'El descuento debe estar entre 0 y 100 %'};
+    return{ok:true,valor:Math.round(subtotal*c.n/100)};
+  }
+  if(c.n<0||c.n>subtotal)return{ok:false,valor:0,error:'El descuento debe estar entre $0 y '+fmt(subtotal)};
+  return{ok:true,valor:c.n};
+}
+function origenesPOS(){
+  return Array.prototype.map.call(document.querySelectorAll('#modalOrigenTransferencia button[onclick^="elegirOrigenTransferencia"]'),function(b){
+    var m=b.getAttribute('onclick').match(/elegirOrigenTransferencia\('([^']*)'\)/);return m?m[1]:null;});
+}
+function validarCreditoPOS(total,medio,origen){
+  if(!(cliActivo&&cliActivo.id))return{ok:false,error:'El crédito exige un cliente registrado y seleccionado'};
+  var a=numeroCampoPOS('abonoInicial');
+  if(isNaN(a.n)||a.n<0)return{ok:false,error:'El abono inicial no es válido'};
+  if(a.n>total)return{ok:false,error:'El abono inicial supera el total de la venta'};
+  var d=numeroCampoPOS('carteraDias'),dias=d.vacio?30:d.n;
+  if(!Number.isInteger(dias)||dias<1||dias>365)return{ok:false,error:'El plazo del crédito debe ser un número entero de 1 a 365 días'};
+  if(medio!=='efectivo'&&medio!=='transferencia')return{ok:false,error:'Elige el medio de pago del abono'};
+  if(medio==='transferencia'&&origenesPOS().indexOf(origen)<0)return{ok:false,error:'Elige el origen de la transferencia del abono'};
+  return{ok:true,abono:a.n,dias:dias,cubreTotal:a.n===total};
+}
+/* Revisa todo el cobro sin escribir nada. Un abono igual al total deja la venta como contado (mismo medio y origen). */
+function normalizarCobroPOS(){
+  var subtotal=subtotalPOS(),d=leerDescuentoPOS(subtotal);
+  if(!d.ok){toast(d.error);return{ok:false};}
+  descFactura=d.valor;
+  var total=subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura;
+  if(!(total>0)){toast('El total a cobrar debe ser mayor que cero');return{ok:false};}
+  if(!document.getElementById('chkCartera').checked)return{ok:true,credito:false};
+  var c=validarCreditoPOS(total,pago,pagoOrigen);
+  if(!c.ok){toast(c.error);return{ok:false};}
+  if(c.cubreTotal){pasarAContadoPOS();toast('El abono cubre el total: venta de contado');return{ok:true,credito:false,porAbonoTotal:true};}
+  return{ok:true,credito:true,abono:c.abono,dias:c.dias};
+}
+function pasarAContadoPOS(){
+  desactivarCreditoPOS();
+  var cw=document.getElementById('cambioWrap');if(cw)cw.style.display=pago==='efectivo'?'block':'none';
+  updateTot();
+}
+/* Venta que ya quedo registrada pero cuyo proceso fallo despues: no se puede volver a registrar este mismo pedido */
+var _ventaIncompleta=null;
+function marcarVentaIncompletaPOS(numero){
+  _ventaIncompleta=numero?'#'+String(numero).padStart(3,'0'):'';
+  var b=document.getElementById('btnReg');b.disabled=true;b.textContent='Venta '+_ventaIncompleta+' registrada · INCOMPLETA';
+}
+function avisarVentaYaRegistradaPOS(){
+  if(_ventaIncompleta===null)return false;
+  alert('La venta '+_ventaIncompleta+' YA quedó registrada, pero INCOMPLETA. No la registres de nuevo.\n\nRevísala en Ventas y toca "Limpiar pedido" para empezar otra.');
+  return true;
+}
+/* Antes de quitar de la pantalla un pedido con venta incompleta: advertencia (sin venta incompleta no pregunta nada) */
+function confirmarDescarteIncompletaPOS(){
+  return _ventaIncompleta===null||confirm('La venta '+_ventaIncompleta+' quedó registrada pero INCOMPLETA y debe revisarse.\n\n¿Ya la anotaste? Se quitará este pedido de la pantalla (la venta no se borra ni se repara).');
 }
 
 function calcularCambio(){
@@ -4265,8 +4338,8 @@ function selCli(enc){
   if(c.detalle)document.getElementById('cliDet').value=c.detalle;
   var chkMay=document.getElementById('chkMayorista');
   var bMay=document.getElementById('badgeMayorista');
-  if(chkMay)chkMay.checked=!!c.es_mayorista;
-  if(bMay)bMay.style.display=c.es_mayorista?'inline-block':'none';
+  if(chkMay)chkMay.checked=false;
+  if(bMay)bMay.style.display='none';
   var cp=document.getElementById('cliPts');
   var pintarPts=function(){
     var saldoPts=saldoPtsDe(c);
@@ -4300,24 +4373,12 @@ function clearCli(){
   document.getElementById('cliPts').style.display='none';
   document.getElementById('totPts').style.display='none';
 }
-async function toggleMayorista(){
+function toggleMayorista(){   /* condicion de ESTA venta: no se guarda en la ficha del cliente */
   var chk=document.getElementById('chkMayorista');
   var bMay=document.getElementById('badgeMayorista');
   var es=!!(chk&&chk.checked);
   if(bMay)bMay.style.display=es?'inline-block':'none';
-  if(cliActivo&&cliActivo.id){
-    try{
-      var r=await fetch(SB+'/rest/v1/clientes_frecuentes?id=eq.'+cliActivo.id,{method:'PATCH',headers:H,body:JSON.stringify({es_mayorista:es})});
-      if(!r.ok)throw new Error(await r.text());
-      cliActivo.es_mayorista=es;
-      var idx=clisDB.findIndex(function(c){return c.id===cliActivo.id;});
-      if(idx>=0)clisDB[idx].es_mayorista=es;
-      toast(es?'Cliente marcado como mayorista':'Cliente ya acumula puntos normalmente');
-    }catch(e){
-      console.warn('Error actualizando es_mayorista:',e);
-      toast('No se pudo actualizar el cliente');
-    }
-  }
+  if(es)toast('Venta mayorista: no acumula puntos');
   updateTot();
 }
 document.addEventListener('click',function(e){if(!e.target.closest('.cli-sw'))document.getElementById('cliDrop').style.display='none';});
@@ -4381,7 +4442,8 @@ function sincronizarPagoPOS(){
     var total=Math.max(0,subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura);   /* misma formula que updateCarteraSummary */
     var dias=parseInt(document.getElementById('carteraDias').value)||30;
     var medio=pago==='transferencia'?'transferencia'+(pagoOrigen?' · '+pagoOrigen:''):'efectivo';
-    if(txt)txt.innerHTML='<strong>Crédito</strong> · abono '+fmt(abono)+' en '+medio+'<br>Saldo pendiente <strong>'+fmt(Math.max(0,total-abono))+'</strong> · vence en '+dias+' días';
+    var vc=validarCreditoPOS(total,pago,pagoOrigen);
+    if(txt)txt.innerHTML='<strong>Crédito</strong> · abono '+fmt(abono)+' en '+medio+'<br>Saldo pendiente <strong>'+fmt(Math.max(0,total-abono))+'</strong> · vence en '+dias+' días'+(vc.ok||!cart.length?'':'<br><strong style="color:var(--red);">'+vc.error+'</strong>');
     if(res)res.style.display='flex';
     if(badge)badge.style.display='none';
     if(cw)cw.style.display='none';          /* el cambio de efectivo no se usa en credito */
@@ -4431,8 +4493,22 @@ function aplicarCreditoPOS(){
   if(_credMedio==='transferencia'&&!_credOrigen){
     var e=document.getElementById('credError');e.textContent='Elige el origen de la transferencia del abono';e.style.display='block';return;
   }
+  var err=function(m){var e=document.getElementById('credError');e.textContent=m;e.style.display='block';};
+  var d=leerDescuentoPOS(subtotalPOS());
+  if(!d.ok)return err(d.error);
+  var total=totalPOS();
+  if(!(total>0))return err('El total a cobrar debe ser mayor que cero');
+  var v=validarCreditoPOS(total,_credMedio,_credOrigen);
+  if(!v.ok)return err(v.error);
+  var medio=_credMedio,origen=medio==='transferencia'?_credOrigen:null;
+  if(v.cubreTotal){
+    if(!confirm('El abono cubre el total ('+fmt(total)+'). Se registrará como venta de CONTADO en '+medio+(origen?' · '+origen:'')+'. ¿Continuar?'))return;
+    pago=medio;pagoOrigen=origen;
+    document.getElementById('chkCartera').checked=true;cerrarModalCreditoPOS();pasarAContadoPOS();
+    return;
+  }
   document.getElementById('chkCartera').checked=true;
-  pago=_credMedio;pagoOrigen=_credMedio==='transferencia'?_credOrigen:null;
+  pago=medio;pagoOrigen=origen;
   cerrarModalCreditoPOS();
   updateTot();
 }
@@ -4454,7 +4530,7 @@ document.addEventListener('keydown',function(e){
 });
 
 /* Cliente: alta y datos desde el carrito (mismas ventanas, validaciones y duplicados del modulo Clientes) */
-var _altaCliPOS=false;
+var _altaCliPOS=false,_editCliPOS=false;
 function abrirAltaClientePOS(){
   abrirNuevoCliente();
   _altaCliPOS=true;
@@ -4465,6 +4541,7 @@ function abrirAltaClientePOS(){
 function abrirDatosClientePOS(){
   if(!cliActivo)return;
   abrirEditarCliente(encodeURIComponent(JSON.stringify(cliActivo)));
+  _editCliPOS=true;
 }
 
 /* Menu lateral: en el POS se contrae solo cuando falta espacio en tablet (769-1279 px). "Ver menu" lo abre. */
@@ -4497,7 +4574,9 @@ window.addEventListener('resize',function(){ajustarMenuPOS(false);});
 /* ==================== CONFIRMACION PREVIA VENTA ==================== */
 function abrirConfirmacionVenta(){
   if(!cart.length)return;
+  if(avisarVentaYaRegistradaPOS())return;
   if(bolsaActiva&&!(bolsa>0)){toast('Ingresa un valor válido para la bolsa');return;}
+  var vCobro=normalizarCobroPOS();if(!vCobro.ok)return;   /* antes de cualquier escritura */
   var subtotal=cart.reduce(function(s,c){return s+c.total;},0);
   var total=Math.max(0,subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura);
   var cn=cliActivo?cliActivo.nombre:(document.getElementById('cliN').value.trim()||'Cliente');
@@ -4508,7 +4587,7 @@ function abrirConfirmacionVenta(){
   var PI={efectivo:'💵',transferencia:'🏦',nequi:'📱',daviplata:'🔴'};
   var huboDescuento=(descFactura>0)||cart.some(function(c){return (c.descItem||0)>0;});
   var chkMayPV=document.getElementById('chkMayorista');
-  var esMayoristaPV=(cliActivo&&cliActivo.es_mayorista)||(chkMayPV&&chkMayPV.checked);
+  var esMayoristaPV=!!(chkMayPV&&chkMayPV.checked);
   var pts=(!esCartera&&!huboDescuento&&!esMayoristaPV&&total>=PUNTOS_MIN_COMPRA&&cw)?Math.floor(total/PUNTOS_RATIO):0;
 
   var html='';
@@ -4553,6 +4632,7 @@ function abrirConfirmacionVenta(){
     html+='<div style="font-size:11px;color:var(--text3);text-align:center;padding:4px 0;">ℹ️ Ventas a crédito no generan puntos</div>';
   }
 
+  if(vCobro.porAbonoTotal)html+='<div style="margin-top:8px;font-size:12px;font-weight:700;text-align:center;color:var(--green);">El abono cubre el total: se registra como venta de contado</div>';
   document.getElementById('confirmVentaBody').innerHTML=html;
   document.getElementById('modalConfirmVenta').style.display='flex';
 }
@@ -4564,7 +4644,9 @@ function cerrarConfirmacionVenta(){
 /* ==================== PROCESAR VENTA ==================== */
 async function doVenta(){
   if(!cart.length)return;
+  if(avisarVentaYaRegistradaPOS())return;
   if(bolsaActiva&&!(bolsa>0)){toast('Ingresa un valor válido para la bolsa');return;}
+  var vCobro=normalizarCobroPOS();if(!vCobro.ok)return;   /* antes de descontar inventario o escribir */
   var btn=document.getElementById('btnReg');btn.disabled=true;btn.textContent='Guardando...';
   var subtotal=cart.reduce(function(s,c){return s+c.total;},0);
   var total=Math.max(0,subtotal+domicilio+(bolsaActiva?bolsa:0)-descFactura);
@@ -4575,16 +4657,17 @@ async function doVenta(){
   var cid=null;
   if(cliActivo){cn=cliActivo.nombre;cid=cliActivo.id;if(!cw)cw=cliActivo.whatsapp;if(!cdir)cdir=cliActivo.direccion;if(!cdet)cdet=cliActivo.detalle;}
   var esCartera=document.getElementById('chkCartera')&&document.getElementById('chkCartera').checked;
-  var abonoVal=esCartera?(parseFloat(document.getElementById('abonoInicial').value)||0):total;
+  var abonoVal=esCartera?vCobro.abono:total;
   var saldoVal=esCartera?Math.max(0,total-abonoVal):0;
-  var diasCartera=esCartera?(parseInt(document.getElementById('carteraDias').value)||30):0;
+  var diasCartera=esCartera?vCobro.dias:0;
   var fechaVence=esCartera?new Date(Date.now()+diasCartera*86400000).toISOString():null;
   /* Reglas: NO genera puntos si es cartera/credito, descuento, o cliente mayorista */
   var huboDescuento=(descFactura>0)||cart.some(function(c){return (c.descItem||0)>0;});
   var chkMayDV=document.getElementById('chkMayorista');
-  var esMayorista=(cliActivo&&cliActivo.es_mayorista)||(chkMayDV&&chkMayDV.checked);
+  var esMayorista=!!(chkMayDV&&chkMayDV.checked);
   var pts=(!esCartera&&!huboDescuento&&!esMayorista&&total>=PUNTOS_MIN_COMPRA&&cw)?Math.floor(total/PUNTOS_RATIO):0;
   if(esMayorista)console.log('Cliente mayorista: no aplica acumulación de puntos');
+  var ventaCreada=null;
   try{
     var ventaBody={id_cliente:CID,cliente_nombre:cn,cliente_whatsapp:cw,es_mayorista:!!esMayorista,total:total,subtotal:subtotal,descuento:descFactura,metodo_pago:pago,estado:esCartera?'credito':'completada',puntos_ganados:pts,domicilio:domicilio,direccion_entrega:cdir,detalle_entrega:cdet};
     var notasParts=[];
@@ -4624,7 +4707,8 @@ async function doVenta(){
       renderPOS();
       throw new Error(errVenta);
     }
-    var varr=await vr.json();var v=varr[0];
+    ventaCreada={};
+    var varr=await vr.json();var v=varr[0];ventaCreada=v;
     /* PASO 3 — Detalle de la venta. HITO PAQUETE 3: antes este POST no verificaba
        exito — si fallaba, la venta ya creada (con stock ya descontado) quedaba
        registrada SIN ninguna linea de producto, sin ningun aviso (asi se originaron
@@ -4644,7 +4728,7 @@ async function doVenta(){
       await revertirDescuentosSB(descuentosAplicados);
       renderPOS();
       toast('⚠ La venta #'+(v.numero_venta||'')+' quedó registrada pero sus productos NO se guardaron. El stock fue revertido. Esta venta requiere revisión manual — contacta soporte antes de continuar.');
-      btn.disabled=false;btn.textContent='Registrar venta';
+      marcarVentaIncompletaPOS(v.numero_venta);   /* la venta existe: este pedido no se puede volver a registrar */
       return;
     }
     /* El stock ya fue descontado atomicamente en el PASO 1 y el array local
@@ -4668,9 +4752,15 @@ async function doVenta(){
          de forma bloqueante para que no se cobre sobre una cuenta incompleta. */
       var resCart=await saveCarteraLocal(v.id,cn,cw,total,abonoVal,saldoVal,fechaVence,v.numero_venta,pago);
       if(!resCart||!resCart.ok){
-        alert('⚠ ATENCIÓN — Venta #'+String(v.numero_venta||'').padStart(3,'0')+' registrada, pero su CARTERA quedó incompleta ('+
+        /* OPERACION INCOMPLETA: sin cierre normal ni limpieza. El pedido queda en pantalla para revisarlo y no se puede
+           volver a registrar. No se repara la cartera ni se toca otra vez el inventario. */
+        await upsertCli(cn,cw,cdir,cdet,total,cid);   /* la venta existe: la ficha del cliente la cuenta, como antes */
+        marcarVentaIncompletaPOS(v.numero_venta);
+        renderPOS();
+        alert('⚠ ATENCIÓN — La venta #'+String(v.numero_venta||'').padStart(3,'0')+' YA EXISTE, pero quedó INCOMPLETA: su CARTERA no quedó bien ('+
           (resCart&&resCart.motivo==='abono_inicial'?'el abono inicial de '+fmt(abonoVal)+' no se guardó':'la cuenta por cobrar no se creó')+
-          ').\n\nNo registres abonos sobre esta venta y repórtala para revisión antes de continuar.');
+          ').\n\nNo la registres de nuevo ni registres abonos sobre ella. Repórtala para revisión.\n\nEl pedido sigue en pantalla: cuando termines de revisarlo, toca "Limpiar pedido".');
+        return;
       }
     }
     await upsertCli(cn,cw,cdir,cdet,total,cid);
@@ -4687,19 +4777,12 @@ async function doVenta(){
     document.getElementById('mSub').textContent=cn+(cdir?' | '+cdir:'');
     document.getElementById('mNum').textContent='#'+String(v.numero_venta||'---').padStart(3,'0')+' | '+fmt(total)+(domicilio?' (dom: '+fmt(domicilio)+')':'')+' | +'+pts+' pts'+(ptsMsg&&pts>0?' (pendientes)':'')+(esCartera?' 💳 CRÉDITO':'');
     document.getElementById('modal').classList.add('o');
-    cart=[];domicilio=0;descFactura=0;bolsa=0;bolsaActiva=false;
-    document.getElementById('domInput').value='';
-    var dInpEl=document.getElementById('descInput');if(dInpEl)dInpEl.value='';
-    var dFacEl=document.getElementById('descFactura');if(dFacEl)dFacEl.style.display='none';
-    var dPrevEl=document.getElementById('descPreview');if(dPrevEl)dPrevEl.textContent='';
-    var chkBolsaClr=document.getElementById('chkBolsa');if(chkBolsaClr)chkBolsaClr.checked=false;
-    var bolsaInpClr=document.getElementById('bolsaInput');if(bolsaInpClr){bolsaInpClr.value='';bolsaInpClr.style.display='none';}
-    var chkC=document.getElementById('chkCartera');if(chkC){chkC.checked=false;document.getElementById('carteraInputs').style.display='none';}
-    var cwClr2=document.getElementById('cambioWrap');if(cwClr2)cwClr2.style.display='none';
-    var efClr2=document.getElementById('efectivoRecibido');if(efClr2)efClr2.value='';
-    var crClr2=document.getElementById('cambioResult');if(crClr2)crClr2.style.display='none';
-    renderItems();renderPOS();updateTot();clearCli();loadClis();
-  }catch(e){toast('Error al guardar');console.error(e);}
+    limpiarCarritoPOS();loadClis();
+  }catch(e){
+    console.error(e);
+    if(ventaCreada&&cart.length){marcarVentaIncompletaPOS(ventaCreada.numero_venta);avisarVentaYaRegistradaPOS();return;}
+    toast('Error al guardar');
+  }
   btn.disabled=false;btn.textContent='Registrar venta';
 }
 
@@ -5247,6 +5330,7 @@ function renderClientesView(data){
 function filterClientes(){renderClientesView(clisDB);}
 
 function abrirEditarCliente(enc){
+  _editCliPOS=false;
   var c=JSON.parse(decodeURIComponent(enc));
   document.getElementById('editCliId').value=c.id;
   document.getElementById('editCliNombre').value=c.nombre;
@@ -5271,17 +5355,24 @@ async function guardarEditarCliente(){
     if(wa)body.whatsapp=wa;
     if(dir)body.direccion=dir;
     if(det)body.detalle=det;
+    /* Desde el carrito: un campo opcional que tenia valor y se vacio se envia como null */
+    var desdePOS=_editCliPOS&&cliActivo&&String(cliActivo.id)===String(id);
+    if(desdePOS){if(!wa&&cliActivo.whatsapp)body.whatsapp=null;if(!dir&&cliActivo.direccion)body.direccion=null;if(!det&&cliActivo.detalle)body.detalle=null;}
     var r=await fetch(SB+'/rest/v1/clientes_frecuentes?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify(body)});
     if(!r.ok)throw new Error();
+    if(desdePOS){var filas=await r.json();if(!Array.isArray(filas)||!filas.length)throw new Error('sin confirmacion');}
     var idx=clisDB.findIndex(function(c){return c.id===id;});
     if(idx>=0){clisDB[idx].nombre=nombre;clisDB[idx].whatsapp=wa;clisDB[idx].direccion=dir;clisDB[idx].detalle=det;}
     /* Cliente seleccionado en el carrito: la venta usa estos mismos datos */
     if(cliActivo&&String(cliActivo.id)===String(id)){
-      cliActivo.nombre=nombre;cliActivo.whatsapp=wa;cliActivo.direccion=dir;cliActivo.detalle=det;
-      document.getElementById('cliW').value=wa;document.getElementById('cliDir').value=dir;document.getElementById('cliDet').value=det;
-      document.getElementById('cliTN').textContent=nombre;var twEd=document.getElementById('cliTW');if(twEd)twEd.textContent=wa;
+      /* solo lo realmente enviado: un vacio que no se envio conserva el valor guardado */
+      cliActivo.nombre=nombre;
+      ['whatsapp','direccion','detalle'].forEach(function(k){if(k in body)cliActivo[k]=body[k];});
+      document.getElementById('cliW').value=cliActivo.whatsapp||'';document.getElementById('cliDir').value=cliActivo.direccion||'';document.getElementById('cliDet').value=cliActivo.detalle||'';
+      document.getElementById('cliTN').textContent=nombre;var twEd=document.getElementById('cliTW');if(twEd)twEd.textContent=cliActivo.whatsapp||'';
       updateTot();
     }
+    if(desdePOS&&idx>=0){['whatsapp','direccion','detalle'].forEach(function(k){clisDB[idx][k]=cliActivo[k];});}
     renderClientesView(clisDB);
     cerrarEditarCliente();
     toast('Cliente actualizado');
@@ -12585,6 +12676,8 @@ async function puedeEliminarsePts(wa){
 /* ===== VENTAS EN ESPERA ===== */
 async function guardarEnEspera(){
   if(!cart.length){toast('El carrito está vacío');return;}
+  if(avisarVentaYaRegistradaPOS())return;
+  var dEsp=leerDescuentoPOS(subtotalPOS());if(!dEsp.ok){toast(dEsp.error);return;}
   var nombre=document.getElementById('cliN').value.trim()||('Pedido '+(VENTAS_ESPERA.length+1));
   var body={id_licencia:CID,numero_local:Date.now(),label:nombre,cart:JSON.parse(JSON.stringify(cart)),
     domicilio:domicilio,descuento:descFactura,bolsa_activa:bolsaActiva,bolsa:bolsa};
@@ -12592,25 +12685,21 @@ async function guardarEnEspera(){
     var resp=await fetch(SB+'/rest/v1/ventas_espera',{method:'POST',headers:H,body:JSON.stringify(body)});
     if(!resp.ok){toast('Error al guardar en espera — el carrito NO se vació, sigue activo');return;}
     await cargarVentasEsperaSB();
-    cart=[]; domicilio=0; descFactura=0; bolsa=0; bolsaActiva=false;
-    document.getElementById('cliN').value='';
-    document.getElementById('cliW').value='';
-    document.getElementById('domInput').value='';
-    var dEl=document.getElementById('descInput'); if(dEl)dEl.value='';
-    var chkBolsaEsp=document.getElementById('chkBolsa'); if(chkBolsaEsp)chkBolsaEsp.checked=false;
-    var bolsaInpEsp=document.getElementById('bolsaInput'); if(bolsaInpEsp){bolsaInpEsp.value='';bolsaInpEsp.style.display='none';}
-    renderItems(); updateTot(); renderEspera();
+    limpiarCarritoPOS(); renderEspera();
     toast('⏸ Pedido guardado en espera');
   }catch(e){console.error(e);toast('Error al guardar en espera — el carrito NO se vació, sigue activo');}
 }
 
 async function recuperarEspera(idx){
   if(cart.length && !confirm('¿Reemplazar el carrito actual con el pedido en espera?'))return;
+  if(!confirmarDescarteIncompletaPOS())return;
   var e=VENTAS_ESPERA[idx];
   if(!e)return;
+  limpiarCarritoPOS();   /* nada del carrito anterior pasa al pedido recuperado */
   cart=JSON.parse(JSON.stringify(e.cart));
   domicilio=e.domicilio||0;
-  descFactura=e.descFactura||0;
+  var dRec=Number(e.descFactura)||0;   /* el pedido guarda el descuento general como importe en pesos */
+  if(dRec){setDescTipo('val');document.getElementById('descFactura').style.display='block';document.getElementById('descInput').value=dRec;}
   bolsaActiva=!!e.bolsaActiva;
   bolsa=e.bolsa||0;
   document.getElementById('domInput').value=domicilio||'';

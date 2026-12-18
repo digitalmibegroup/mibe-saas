@@ -48,6 +48,10 @@ for (const nombre of Object.keys(ESC)) {
     assert.ok(a.escr.some(e => e.ruta === 'ventas'), 'la base registro la venta');
     assert.equal(d.total, a.total, 'total a cobrar');
     assert.equal(d.confirma, a.confirma, 'confirmacion previa');
+    /* Cambio aprobado: ya no se intenta guardar es_mayorista en la ficha del cliente */
+    const marca = e => e.ruta === 'clientes_frecuentes' && e.cuerpo && 'es_mayorista' in e.cuerpo;
+    assert.ok(!d.escr.some(marca), 'sin PATCH de mayorista');
+    a.escr = a.escr.filter(e => !marca(e));
     assert.deepEqual(d.escr, a.escr, 'datos enviados');
     assert.deepEqual(d.avisos, a.avisos);
   });
